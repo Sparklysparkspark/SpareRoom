@@ -1,0 +1,72 @@
+# SpareRoom for TrueNAS SCALE 24.10+ (Apps > Discover Apps > ⋮ > Install via YAML)
+#
+# Before installing, replace:
+#   POOL                  your pool name
+#   judah                 your name, lowercase, no spaces (appears twice)
+#   tskey-auth-REPLACE_ME a Tailscale auth key: not reusable, not ephemeral, NO tags
+#   America/Denver        your timezone
+#   /mnt/POOL/photos      the datasets you want to back up (one line each, keep :ro)
+#
+# Full walkthrough: docs/phase0.md
+
+services:
+  # Puts this app on your tailnet as its own machine. Only this container
+  # gets extra network permissions.
+  tailscale:
+    image: tailscale/tailscale:v1.104.7
+    hostname: spareroom-judah
+    environment:
+      TS_AUTHKEY: tskey-auth-REPLACE_ME
+      TS_HOSTNAME: spareroom-judah
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+    volumes:
+      - /mnt/POOL/spareroom/tailscale:/var/lib/tailscale
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+    ports:
+      - "9898:9898" # Backrest UI on your LAN
+    restart: unless-stopped
+
+  # Stores friends' encrypted backups: one folder (ZFS child dataset) and
+  # one login per friend. Reachable only through Tailscale.
+  rest-server:
+    image: restic/rest-server:0.14.0
+    network_mode: service:tailscale
+    environment:
+      OPTIONS: "--private-repos"
+    volumes:
+      - /mnt/POOL/spareroom/incoming:/data
+    depends_on: [tailscale]
+    restart: unless-stopped
+
+  # Runs your own backups with restic. Works on its own if SpareRoom is off.
+  backrest:
+    image: garethgeorge/backrest:v1.14.1
+    network_mode: service:tailscale
+    environment:
+      BACKREST_PORT: 0.0.0.0:9898
+      BACKREST_DATA: /data/data
+      BACKREST_CONFIG: /data/config/config.json
+      XDG_CACHE_HOME: /data/cache
+      TZ: America/Denver
+    volumes:
+      - /mnt/POOL/spareroom/backrest:/data
+      - /mnt/POOL/photos:/userdata/photos:ro
+    depends_on: [tailscale]
+    restart: unless-stopped
+
+  # The SpareRoom control panel. Currently a preview with sample data; it
+  # touches nothing. Locked down: read-only, no permissions, no network
+  # access to the other containers.
+  spareroom:
+    image: ghcr.io/sparklysparkspark/spareroom:edge
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "30880:8080"
+    restart: unless-stopped

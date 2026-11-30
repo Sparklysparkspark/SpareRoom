@@ -8,7 +8,7 @@ Placeholders to replace: `POOL` (your pool name), `judah` / `sam` (lowercase nam
 
 ## What gets installed
 
-One TrueNAS custom app named `spareroom`, with three containers:
+One TrueNAS custom app named `spareroom`. The three backup containers:
 
 | Container | Job | Reachable from |
 |---|---|---|
@@ -45,53 +45,9 @@ Copy the key (`tskey-auth-...`). It's single use and only needed for the first s
 
 ## Step 3: install the app (both people)
 
-**Apps > Discover Apps > ⋮ > Install via YAML**, name it `spareroom`, paste the YAML below, and replace `POOL`, `judah`, the auth key, and the timezone.
+**Apps > Discover Apps > ⋮ > Install via YAML**, name it `spareroom`, and paste the contents of [`deploy/truenas/spareroom.yaml`](../deploy/truenas/spareroom.yaml). The comment at the top lists what to replace: pool name, your name, the auth key, timezone, and the datasets to back up.
 
-```yaml
-services:
-  tailscale:
-    image: tailscale/tailscale:stable    # pin an exact version in Phase 1
-    hostname: spareroom-judah
-    environment:
-      TS_AUTHKEY: tskey-auth-REPLACE_ME
-      TS_HOSTNAME: spareroom-judah
-      TS_STATE_DIR: /var/lib/tailscale
-      TS_USERSPACE: "false"
-    volumes:
-      - /mnt/POOL/spareroom/tailscale:/var/lib/tailscale
-    devices:
-      - /dev/net/tun:/dev/net/tun
-    cap_add:
-      - NET_ADMIN      # only this container gets extra permissions
-    ports:
-      - "9898:9898"    # Backrest UI on your LAN
-    restart: unless-stopped
-
-  rest-server:
-    image: restic/rest-server:latest     # pin in Phase 1
-    network_mode: service:tailscale
-    environment:
-      OPTIONS: "--private-repos"         # each friend can only see their own folder
-    volumes:
-      - /mnt/POOL/spareroom/incoming:/data
-    depends_on: [tailscale]
-    restart: unless-stopped
-
-  backrest:
-    image: garethgeorge/backrest:latest  # pin in Phase 1
-    network_mode: service:tailscale
-    environment:
-      BACKREST_PORT: 0.0.0.0:9898
-      BACKREST_DATA: /data/data
-      BACKREST_CONFIG: /data/config/config.json
-      XDG_CACHE_HOME: /data/cache
-      TZ: America/Denver
-    volumes:
-      - /mnt/POOL/spareroom/backrest:/data
-      - /mnt/POOL/photos:/userdata/photos:ro    # one line per dataset to back up, read-only
-    depends_on: [tailscale]
-    restart: unless-stopped
-```
+The `spareroom` container in that file is the control panel preview (sample data only, port 30880). It's optional for Phase 0; delete that block if you only want the backup tools.
 
 After it starts, in the Tailscale admin console:
 1. Find `spareroom-judah` and choose **Disable key expiry**. Otherwise it logs out after 180 days and backups stop.
