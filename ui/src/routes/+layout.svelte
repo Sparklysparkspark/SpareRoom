@@ -1,4 +1,9 @@
 <script lang="ts">
+	// Fonts are bundled so the app works on a NAS without internet access.
+	import '@fontsource/young-serif/latin-400.css';
+	import '@fontsource/atkinson-hyperlegible/latin-400.css';
+	import '@fontsource/atkinson-hyperlegible/latin-700.css';
+	import '@fontsource/ibm-plex-mono/latin-400.css';
 	import '#lib/global.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { page } from '$app/state';
