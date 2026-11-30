@@ -1,0 +1,42 @@
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"testing/fstest"
+)
+
+func TestHandler(t *testing.T) {
+	site := fstest.MapFS{
+		"index.html":          {Data: []byte("home")},
+		"backups.html":        {Data: []byte("backups")},
+		"_app/immutable/a.js": {Data: []byte("js")},
+	}
+	h := Handler(site)
+
+	cases := []struct {
+		path string
+		code int
+		body string
+	}{
+		{"/", 200, "home"},
+		{"/backups", 200, "backups"},
+		{"/_app/immutable/a.js", 200, "js"},
+		{"/healthz", 200, "ok\n"},
+		{"/nope", 404, ""},
+		{"/_app", 404, ""},
+		{"/../index", 301, ""}, // router redirects to the cleaned path; never escapes the site
+	}
+
+	for _, c := range cases {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, c.path, nil))
+		if rec.Code != c.code {
+			t.Errorf("%s: got status %d, want %d", c.path, rec.Code, c.code)
+		}
+		if c.body != "" && rec.Body.String() != c.body {
+			t.Errorf("%s: got body %q, want %q", c.path, rec.Body.String(), c.body)
+		}
+	}
+}
