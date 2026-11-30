@@ -40,3 +40,18 @@ func TestHandler(t *testing.T) {
 		}
 	}
 }
+
+func TestTrailingSlashRedirect(t *testing.T) {
+	h := Handler(fstest.MapFS{"backups.html": {Data: []byte("backups")}})
+
+	for path, want := range map[string]string{
+		"/backups/": "/backups",
+		"/a/b/":     "/a/b",
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if got := rec.Header().Get("Location"); got != want {
+			t.Errorf("%s: redirected to %q, want %q", path, got, want)
+		}
+	}
+}

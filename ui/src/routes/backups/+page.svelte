@@ -1,5 +1,13 @@
 <script lang="ts">
 	import { myFolders, myCopies, healthWord } from '#lib/mock.ts';
+	import { onMount } from 'svelte';
+
+	// Backrest runs on the same NAS, port 9898. Pages are pre-built, so the
+	// NAS address is only known once the page is open in the browser.
+	let backrestUrl = $state('');
+	onMount(() => {
+		backrestUrl = `http://${location.hostname}:9898`; // Backrest serves plain HTTP
+	});
 
 	const total = myFolders.reduce((s, f) => s + f.sizeTB, 0);
 
@@ -107,7 +115,7 @@
 
 <p class="advanced rise" style="animation-delay: 360ms">
 	Need to restore something or change the schedule? That happens in
-	<a href="http://localhost:9898" target="_blank" rel="noreferrer">Backrest</a>, the tool that runs
+	<a href={backrestUrl || undefined} target="_blank" rel="noreferrer">Backrest</a>, the tool that runs
 	your backups. It works even if SpareRoom is off.
 </p>
 

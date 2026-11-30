@@ -21,6 +21,13 @@ func Handler(site fs.FS) http.Handler {
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		setSecurityHeaders(w)
 
+		// Pages load assets by relative path, so "/backups/" would look for
+		// "/backups/_app/..." and break. Send it to "/backups" instead.
+		if p := r.URL.Path; p != "/" && strings.HasSuffix(p, "/") {
+			http.Redirect(w, r, path.Clean(p), http.StatusMovedPermanently)
+			return
+		}
+
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		if name == "" {
 			files.ServeHTTP(w, r) // index.html
