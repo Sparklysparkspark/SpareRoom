@@ -31,7 +31,10 @@ POOL/spareroom/incoming/sam        # one child per friend you host
 ```
 
 On each friend's child dataset (`incoming/sam`):
-- **Quota** = the space you're giving that friend. Use *Quota*, not *Refquota*, so snapshots count against it too.
+- **Refquota** = the space you're giving that friend. Use *Refquota*, not *Quota*: it counts only their current data, so when they delete old versions the space frees up right away. (*Quota* would also count your snapshots, and a full friend couldn't free space for 30 days.)
+
+On the parent `incoming` dataset:
+- **Quota** = everything you're sharing, plus about 30% extra for snapshots. This caps the total, snapshots included.
 - **Periodic snapshot task** (Data Protection > Periodic Snapshot Tasks): daily, keep 30 days. This is the ransomware protection: if a friend's NAS is hacked and their backups on your box get deleted or scrambled, you can roll this dataset back. The friend's NAS can't touch these snapshots.
 
 ## Step 2: Tailscale auth key (both people, on your own tailnet)
@@ -47,9 +50,11 @@ Copy the key (`tskey-auth-...`). It's single use and only needed for the first s
 
 **Apps > Discover Apps > ⋮ > Install via YAML**, name it `spareroom`, and paste the contents of [`deploy/truenas/spareroom.yaml`](../deploy/truenas/spareroom.yaml). The comment at the top lists what to replace: pool name, your name, the auth key, timezone, and the datasets to back up.
 
-The `spareroom` container in that file is the control panel preview (sample data only, port 30880). It's optional for Phase 0; delete that block if you only want the backup tools.
+The `spareroom` container in that file is the control panel preview (sample data only, port 30880). It's optional for Phase 0; delete that block if you only want the backup tools. If TrueNAS can't download its image, delete the block and install again.
 
-After it starts, in the Tailscale admin console:
+**Right after it starts, before anything else:** open Backrest at `http://<your-nas-ip>:9898` and create its admin login. Until you do, whoever opens that page first gets to set the login, and Backrest can read every folder you mounted.
+
+Then, in the Tailscale admin console:
 1. Find `spareroom-judah` and choose **Disable key expiry**. Otherwise it logs out after 180 days and backups stop.
 2. Note its `100.x.y.z` address.
 
@@ -88,7 +93,7 @@ Enter a strong password and send it to your friend through a password manager sh
 
 ## Step 6: set up the backup (Sender)
 
-Open Backrest at `http://<your-nas-ip>:9898`, create the Backrest admin login, then:
+Open Backrest at `http://<your-nas-ip>:9898`, sign in with the login from Step 3, then:
 
 1. **Add Repo**
    - URI: `rest:http://100.x.y.z:8000/sam/main` (the Host's SpareRoom IP; the path must start with your username)

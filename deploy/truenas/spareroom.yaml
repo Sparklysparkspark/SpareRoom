@@ -20,6 +20,7 @@ services:
       TS_HOSTNAME: spareroom-judah
       TS_STATE_DIR: /var/lib/tailscale
       TS_USERSPACE: "false"
+      TS_AUTH_ONCE: "true" # reuse the saved login on restart; the key is single use
     volumes:
       - /mnt/POOL/spareroom/tailscale:/var/lib/tailscale
     devices:
@@ -59,10 +60,12 @@ services:
     restart: unless-stopped
 
   # The SpareRoom control panel. Currently a preview with sample data; it
-  # touches nothing. Locked down: read-only, no permissions, no network
-  # access to the other containers.
+  # touches nothing. Locked down: read-only, no permissions, and on its own
+  # network, so it can't reach the other containers directly (only their
+  # published LAN ports, like any device on your network).
   spareroom:
     image: ghcr.io/sparklysparkspark/spareroom:edge
+    network_mode: bridge
     read_only: true
     cap_drop: [ALL]
     security_opt:

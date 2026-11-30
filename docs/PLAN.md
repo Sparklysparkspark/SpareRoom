@@ -8,7 +8,7 @@ The SpareRoom app sets things up, watches them, and explains status in plain lan
 
 - **Data plane** (standard tools, keep running if SpareRoom is stopped or deleted):
   - Tailscale: private network between the NASes
-  - Storage server for friends' backups: rest-server (append-only) or SFTPGo (per-user quotas). Decided in Phase 0.
+  - Storage server for friends' backups: rest-server with a ZFS dataset per friend (leading) or SFTPGo. Decided in Phase 0.
   - Backrest (restic): schedules, encrypts, and runs this NAS's own backups
 - **Control plane** (SpareRoom, separate container): setup wizard, invites and pairing, space allocation, group dashboard, alerts, test restores, recovery helper.
 
@@ -65,7 +65,7 @@ Useful ideas to study:
 - Share key that bundles public keys and an invite
 
 Things we deliberately do differently:
-- PeerStash gives peers full delete permissions; we want append-only.
+- PeerStash gives peers full delete permissions with nothing behind them; we protect hosts with ZFS snapshots the sender can't touch.
 - PeerStash runs everything in one privileged container (cron, sshd, tailscaled, daemon); we keep the control app separate and unprivileged.
 - PeerStash rewrites the user's whole tailnet ACL (removes allow-all). We must warn before changing anyone's existing Tailscale rules.
 

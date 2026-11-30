@@ -31,7 +31,7 @@ More detail: [docs/PLAN.md](docs/PLAN.md).
 
 ## Development
 
-Requirements: Node 22+, Go 1.25+, Docker (optional).
+Requirements: Node 22.17+, Go 1.25+, Docker (optional).
 
 ```sh
 # UI with hot reload (sample data)
