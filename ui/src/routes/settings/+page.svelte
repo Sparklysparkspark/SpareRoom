@@ -18,8 +18,13 @@
 		busy = true;
 		message = null;
 		try {
-			await api('POST', '/settings', { name, tailscaleAddr, alertUrl });
-			message = { kind: 'good', text: 'Saved.' };
+			const r = await api<{ piecesStale?: boolean }>('POST', '/settings', { name, tailscaleAddr, alertUrl });
+			message = r.piecesStale
+				? {
+						kind: 'good',
+						text: 'Saved. Because the alert link changed, make new recovery pieces on the Safety page: the old ones would warn the old link.'
+					}
+				: { kind: 'good', text: 'Saved.' };
 		} catch (err) {
 			message = { kind: 'bad', text: (err as Error).message };
 		} finally {

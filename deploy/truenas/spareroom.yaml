@@ -41,7 +41,12 @@ services:
       OPTIONS: "--private-repos"
       PASSWORD_FILE: /logins/.htpasswd
     volumes:
-      - /mnt/POOL/spareroom/incoming:/data
+      # rslave: friends' datasets created while the app runs show up inside
+      # the container. Without it, backups land in a hidden folder underneath.
+      - type: bind
+        source: /mnt/POOL/spareroom/incoming
+        target: /data
+        bind: { propagation: rslave }
       - /mnt/POOL/spareroom/logins:/logins
     depends_on: [tailscale]
     restart: unless-stopped
@@ -85,7 +90,11 @@ services:
     volumes:
       - /mnt/POOL/spareroom/app:/data
       - /mnt/POOL/spareroom/logins:/logins
-      - /mnt/POOL/spareroom/incoming:/incoming:ro
+      - type: bind
+        source: /mnt/POOL/spareroom/incoming
+        target: /incoming
+        read_only: true
+        bind: { propagation: rslave }
     ports:
       - "30880:8080"
     restart: unless-stopped

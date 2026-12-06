@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -54,6 +55,7 @@ func main() {
 		Incoming:    env("SPAREROOM_INCOMING", "/incoming"),
 		BackrestURL: env("BACKREST_URL", "http://host.docker.internal:9898"),
 		RestoreDir:  env("SPAREROOM_RESTORE_DIR", "/data/restore-tests"),
+		ExtraHosts:  strings.Fields(strings.ToLower(os.Getenv("SPAREROOM_HOSTNAMES"))),
 	}
 
 	mux := http.NewServeMux()

@@ -137,7 +137,8 @@
 		<ol class="steps">
 			{#if invite.fresh}
 				<li>
-					<strong>Make their room in TrueNAS.</strong> Go to <em>Datasets</em>, select
+					<strong>Make their room in TrueNAS first</strong> (before they use the invite, so their backups land
+					inside it). Go to <em>Datasets</em>, select
 					<code>{invite.dataset.replace(/\/[^/]+$/, '')}</code>, click <em>Add Dataset</em>, and name it
 					<code>{invite.who}</code>. Under <em>Advanced Options</em> → <em>Quotas</em>, set
 					<em>Quota for this dataset</em> to <code>{invite.gb} GB</code>. Save.
@@ -149,7 +150,7 @@
 				</li>
 			{/if}
 			<li>
-				<strong>Send them this invite code privately</strong> (a text or Signal message, not a public chat). It
+				<strong>{invite.fresh ? 'Then send' : 'Send'} them this invite code privately</strong> (a text or Signal message, not a public chat). It
 				contains their password for your NAS. They paste it on their SpareRoom's <em>Friends</em> page.
 				<CodeBox code={invite.code} label="Copy invite" />
 			</li>

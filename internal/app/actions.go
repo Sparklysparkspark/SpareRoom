@@ -22,6 +22,18 @@ import (
 
 func validName(s string) bool { return htpasswd.ValidName.MatchString(s) }
 
+// alreadyHasRepo spots restic refusing to start a repo that exists, or
+// opening one with the wrong password: the "rebuilt my NAS" case.
+func alreadyHasRepo(err error) bool {
+	msg := strings.ToLower(err.Error())
+	for _, s := range []string{"already initialized", "already exists", "wrong password", "no key found"} {
+		if strings.Contains(msg, s) {
+			return true
+		}
+	}
+	return false
+}
+
 var hostnameRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?$`)
 
 // validAddr accepts an IP or a hostname, nothing that could change the URL.
@@ -347,6 +359,11 @@ func (a *App) join(w http.ResponseWriter, r *http.Request) {
 		Hooks:       hooksFor(alertURL, "CONDITION_CHECK_ERROR", "CONDITION_PRUNE_ERROR"),
 	}
 	if err := c.AddRepo(r.Context(), repo); err != nil {
+		if alreadyHasRepo(err) {
+			fail(w, http.StatusConflict, "You already have backups at "+cap(inv.Host)+"'s, made with a different password. "+
+				"Enter the backup password from your recovery kit (or rebuild it from recovery pieces) instead of a new one.")
+			return
+		}
 		fail(w, http.StatusBadGateway, "Couldn't connect to "+inv.Host+"'s spare room. Check that they shared their SpareRoom machine with you in Tailscale. If they made the invite in the last minute, wait a minute and try again. ("+err.Error()+")")
 		return
 	}

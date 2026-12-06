@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -40,9 +41,18 @@ func Validate(link string) error {
 
 // isPrivateHost allows plain http for a self-hosted ntfy on the home network.
 func isPrivateHost(h string) bool {
-	return strings.HasPrefix(h, "192.168.") || strings.HasPrefix(h, "10.") ||
-		strings.HasPrefix(h, "100.") || strings.HasSuffix(h, ".local") || h == "localhost"
+	if h == "localhost" || strings.HasSuffix(h, ".local") {
+		return true
+	}
+	ip, err := netip.ParseAddr(h)
+	if err != nil {
+		return false
+	}
+	return ip.IsPrivate() || ip.IsLoopback() || netip.MustParsePrefix("100.64.0.0/10").Contains(ip) // Tailscale
 }
+
+// client doesn't follow redirects, so a link can't bounce a request elsewhere.
+var client = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 // Send posts one alert. title is a short headline; message is plain text.
 func Send(ctx context.Context, link, title, message string) error {
@@ -74,7 +84,7 @@ func Send(ctx context.Context, link, title, message string) error {
 
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	res, err := http.DefaultClient.Do(req.WithContext(ctx))
+	res, err := client.Do(req.WithContext(ctx))
 	if err != nil {
 		return err
 	}

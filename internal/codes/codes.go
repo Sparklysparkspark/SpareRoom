@@ -8,8 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
+
+	"github.com/Sparklysparkspark/SpareRoom/internal/alerts"
 )
+
+// invitePassword is what SpareRoom generates. Anything else is refused,
+// because Backrest expands ${VARS} in repo settings.
+var invitePassword = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
 // Version is the code format this build reads and writes.
 const Version = 1
@@ -59,6 +66,9 @@ func DecodeInvite(s string) (Invite, error) {
 	if i.Host == "" || i.Addr == "" || i.User == "" || i.Password == "" {
 		return i, errors.New("this invite code is incomplete")
 	}
+	if !invitePassword.MatchString(i.Password) {
+		return i, errors.New("this invite code has an invalid password; ask for a new invite")
+	}
 	return i, nil
 }
 
@@ -72,6 +82,9 @@ func DecodePiece(s string) (Piece, error) {
 	}
 	if p.Owner == "" || p.SetID == "" || p.X == 0 || len(p.Y) == 0 || p.Need < 2 {
 		return p, errors.New("this recovery piece is incomplete")
+	}
+	if p.AlertURL == "" || alerts.Validate(p.AlertURL) != nil {
+		return p, errors.New("this recovery piece has an invalid alert link")
 	}
 	return p, nil
 }

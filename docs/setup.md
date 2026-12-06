@@ -36,7 +36,7 @@ On `incoming`, if you'll host friends:
 - **Quota for this dataset and all children**: everything you're willing to share, plus about 30% for snapshots. This caps the total.
 - **Data Protection > Periodic Snapshot Tasks**: dataset `POOL/spareroom/incoming`, **recursive**, daily, keep 30 days. This is the ransomware protection: if a friend's NAS is hacked and their backups here get deleted or scrambled, you can roll their dataset back. Their NAS can't touch these snapshots.
 
-Each friend later gets their own dataset inside `incoming`. SpareRoom tells you exactly what to create when you invite them.
+Each friend later gets their own dataset inside `incoming`. SpareRoom tells you exactly what to create when you invite them. Create it before the friend uses the invite; SpareRoom's spare-room page warns if a friend's folder isn't its own dataset.
 
 ## Step 2: Tailscale auth key
 
@@ -81,8 +81,8 @@ Open `http://<nas-ip>:30880` and sign in with your **Backrest** login. Then go t
 
 ## Hosting a friend
 
-**My spare room > Give a friend space**: enter their name and how much space. SpareRoom makes their storage login and an invite code, and shows three steps:
-1. Create their dataset (`incoming/sam`) with **Quota for this dataset** set to their space. (That's ZFS *refquota*: it counts only their current data, so deleting old versions frees space right away. Your snapshots are capped by the parent's quota instead.)
+**My spare room > Give a friend space**: enter their name and how much space. SpareRoom makes their storage login and an invite code, and shows three steps, in this order:
+1. Create their dataset **before** they use the invite (`incoming/sam`) with **Quota for this dataset** set to their space. (That's ZFS *refquota*: it counts only their current data, so deleting old versions frees space right away. Your snapshots are capped by the parent's quota instead.)
 2. Share your `spareroom-judah` machine with them in Tailscale (**Machines > ⋯ > Share**), unless you're in the same tailnet.
 3. Send them the invite code privately. It contains their password for your NAS.
 
@@ -97,6 +97,8 @@ To change their space later, edit their dataset's quota in TrueNAS. To stop host
 
 If joining fails right after the invite was made, wait a minute: rest-server picks up new logins within 30 seconds.
 
+Rebuilt your NAS? Paste the invite again (ask for a new one if needed) and type the backup password from your recovery kit instead of the suggested one. Your existing backups at the friend's are picked up.
+
 The first backup can take days on a home upload. It resumes where it left off. For a large first backup, consider seeding it by USB drive in person.
 
 ## Safety & recovery
@@ -108,10 +110,12 @@ On **Safety & recovery**:
 
 Then go to **My backups** and click **Run a test** once the first backup finishes.
 
+Open SpareRoom by the NAS's IP address or a local name (like `truenas` or `truenas.local`). It refuses other names, which blocks websites from talking to it through DNS tricks. If you reach it through your own domain, add `SPAREROOM_HOSTNAMES: nas.example.com` to the `spareroom` container's environment.
+
 ## Before trusting it
 
 - [ ] A backup finishes and **Run a test** passes.
-- [ ] Host: `incoming/sam` fills up, and the files are unreadable (encrypted packs, no file names).
+- [ ] Host: `incoming/sam` fills up, and the files are unreadable (encrypted packs, no file names). Check in TrueNAS that the space shows on the `sam` dataset, not on `incoming` itself.
 - [ ] Host: the quota is enforced. Temporarily set a tiny quota and confirm the backup fails cleanly, then set it back.
 - [ ] Stop the `spareroom` container for a day; confirm backups still run on schedule.
 - [ ] Stop the host's app for an hour; confirm the sender gets an alert, and the next backup succeeds after restart.

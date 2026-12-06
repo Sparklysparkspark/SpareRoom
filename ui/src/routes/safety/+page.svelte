@@ -1,6 +1,6 @@
 <script lang="ts">
 	import CodeBox from '#lib/components/CodeBox.svelte';
-	import { api, overview, type Held, type Overview } from '#lib/api.ts';
+	import { api, ApiError, overview, type Held, type Overview } from '#lib/api.ts';
 	import { title, when } from '#lib/format.ts';
 
 	let o = $state<Overview | null>(null);
@@ -71,14 +71,17 @@
 	// ---- Pieces held for friends
 	let holdCode = $state('');
 	let holdMsg = $state<{ kind: 'good' | 'bad'; text: string } | null>(null);
-	async function hold(e: SubmitEvent) {
+	async function hold(e: SubmitEvent, replace = false) {
 		e.preventDefault();
 		try {
-			const r = await api<{ owner: string }>('POST', '/safety/hold', { code: holdCode });
+			const r = await api<{ owner: string }>('POST', '/safety/hold', { code: holdCode, replace });
 			holdMsg = { kind: 'good', text: `Saved. You're now holding a piece for ${title(r.owner)}.` };
 			holdCode = '';
 			await load();
 		} catch (err) {
+			if (err instanceof ApiError && err.status === 409 && confirm(err.message + '\n\nReplace it?')) {
+				return hold(e, true);
+			}
 			holdMsg = { kind: 'bad', text: (err as Error).message };
 		}
 	}
@@ -205,6 +208,9 @@
 				Honest limits: 2 friends who already store your backups could combine pieces without you. Pick people you'd
 				trust with a spare house key.
 			</p>
+			{#if !o.split && o.hasPassword}
+				<p class="faint">If you change your alert link later, make new pieces: each piece remembers the link it warns.</p>
+			{/if}
 			{#if o.split}
 				<div class="notice good">
 					Pieces given to {o.split.holders.map(title).join(', ')} on {when(o.split.at)}.

@@ -2,6 +2,10 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
+// Read without Node's type definitions, which this project doesn't install.
+const devApi = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env
+	.SPAREROOM_API;
+
 export default defineConfig({
 	plugins: [
 		sveltekit({
@@ -17,6 +21,6 @@ export default defineConfig({
 	],
 	server: {
 		// For `npm run dev`: send API calls to a locally running Go server.
-		proxy: { '/api': process.env.SPAREROOM_API ?? 'http://127.0.0.1:8080' }
+		proxy: { '/api': devApi ?? 'http://127.0.0.1:8080' }
 	}
 });

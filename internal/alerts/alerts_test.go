@@ -26,8 +26,8 @@ func TestSendNtfyStyle(t *testing.T) {
 }
 
 func TestValidate(t *testing.T) {
-	ok := []string{"", "https://ntfy.sh/abc", "https://discord.com/api/webhooks/1/x", "http://192.168.1.5/topic"}
-	bad := []string{"ntfy.sh/abc", "http://ntfy.sh/abc", "javascript:alert(1)"}
+	ok := []string{"", "https://ntfy.sh/abc", "https://discord.com/api/webhooks/1/x", "http://192.168.1.5/topic", "http://100.101.1.2/t"}
+	bad := []string{"ntfy.sh/abc", "http://ntfy.sh/abc", "javascript:alert(1)", "http://10.example.com/x", "http://100.1.2.3/x"}
 	for _, l := range ok {
 		if err := Validate(l); err != nil {
 			t.Errorf("%q rejected: %v", l, err)

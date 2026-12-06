@@ -59,7 +59,7 @@ Constraints found:
    - Done: scheduled integrity checks (monthly, reads back 5% of data), weekly prune, versioned invite and piece codes that refuse unknown versions, pinned image versions.
    - Not done: backing up from ZFS snapshots instead of live files. Backrest can't make snapshots without host access, which the guardrails rule out. Live backups are fine for photos and documents; databases or VM disks would need it.
 
-Verified against real Backrest v1.14.1 and rest-server 0.14.0 in Docker (invite, join, backup, test restore, kit, alert hooks). Not yet run on TrueNAS.
+Verified against real Backrest v1.14.1 and rest-server 0.14.0 in Docker (invite, join, backup, test restore, kit, alert hooks, rejoining after a rebuild). Not yet run on TrueNAS. To confirm there: TrueNAS accepts the install file's `rslave` mounts and `host-gateway`, and a friend's dataset created while the app runs is visible inside the rest-server container.
 
 Tip: seed the first backup by USB drive in person, then send only changes over the network.
 

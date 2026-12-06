@@ -118,6 +118,9 @@
 						This password locks your backups. <strong>Nobody can open them without it, including you.</strong>
 						We made a strong one for you. Save it in your password manager now.
 					</p>
+					<p class="faint">
+						Rebuilt your NAS and reconnecting? Type the backup password from your recovery kit here instead.
+					</p>
 					<div class="row">
 						<input type="text" class="mono" bind:value={password} minlength="12" required />
 						<button class="btn ghost" type="button" onclick={() => copy(password)}>Copy</button>

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -133,7 +134,10 @@ func (a *App) split(w http.ResponseWriter, r *http.Request) {
 
 // hold stores a piece a friend sent us.
 func (a *App) hold(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Code string }
+	var in struct {
+		Code    string
+		Replace bool // confirmed: replace a piece from an older split
+	}
 	if !read(w, r, &in) {
 		return
 	}
@@ -147,12 +151,27 @@ func (a *App) hold(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "That's a piece of your own password. Send it to a friend instead.")
 		return
 	}
+	errOther := errors.New("other split")
 	err = a.Store.Update(func(s *store.State) error {
-		// A newer split from the same owner replaces the old piece.
+		for _, h := range s.Held {
+			if hp, _ := codes.DecodePiece(h.Code); h.Owner == p.Owner {
+				if hp.SetID == p.SetID {
+					return nil // already holding this exact split
+				}
+				if !in.Replace {
+					return errOther
+				}
+			}
+		}
 		s.Held = slices.DeleteFunc(s.Held, func(h store.Held) bool { return h.Owner == p.Owner })
 		s.Held = append(s.Held, store.Held{ID: randomHex(6), Owner: p.Owner, Code: code, Received: a.now()})
 		return nil
 	})
+	if errors.Is(err, errOther) {
+		fail(w, http.StatusConflict, "You already hold a different piece for "+cap(p.Owner)+
+			". Only replace it if "+cap(p.Owner)+" told you they made new pieces; an old piece pasted by mistake would break their recovery.")
+		return
+	}
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return

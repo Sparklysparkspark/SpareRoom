@@ -156,6 +156,18 @@ func TestGuards(t *testing.T) {
 	n.call("POST", "/api/login", map[string]string{"username": "admin", "password": "backrest-pw"}, 429)
 }
 
+func TestAllowedHost(t *testing.T) {
+	a := &App{ExtraHosts: []string{"nas.example.com"}}
+	for host, want := range map[string]bool{
+		"192.168.1.10:30880": true, "[::1]:30880": true, "truenas:30880": true, "truenas.local": true,
+		"nas.example.com": true, "evil.example.com": false, "attacker.com:30880": false,
+	} {
+		if got := a.allowedHost(host); got != want {
+			t.Errorf("%s: got %v, want %v", host, got, want)
+		}
+	}
+}
+
 func TestRefusesBackrestWithoutLogin(t *testing.T) {
 	now := time.Now()
 	n := newNode(t, &now)
@@ -269,6 +281,19 @@ func TestInviteJoinSplitRecover(t *testing.T) {
 	got := sam.call("POST", "/api/safety/combine", map[string]any{"codes": []string{codeFor(2), codeFor(0)}}, 200)
 	if got["password"] != "a long enough password" {
 		t.Fatalf("combined = %v", got)
+	}
+
+	// A piece from a different split doesn't silently replace the held one.
+	split2 := sam.call("POST", "/api/safety/split", map[string]any{"password": "backrest-pw", "holders": []string{"judah", "alex", "jordan"}}, 200)
+	newCode := split2["pieces"].([]any)[0].(map[string]any)["code"].(string)
+	judah.call("POST", "/api/safety/hold", map[string]string{"code": codeFor(0)}, 200) // same piece again: fine
+	judah.call("POST", "/api/safety/hold", map[string]any{"code": newCode}, 409)
+	judah.call("POST", "/api/safety/hold", map[string]any{"code": newCode, "replace": true}, 200)
+
+	// Changing the alert link makes existing pieces stale (they'd warn the old link).
+	out := sam.call("POST", "/api/settings", map[string]string{"name": "sam", "tailscaleAddr": "100.64.0.2", "alertUrl": "https://ntfy.sh/other"}, 200)
+	if out["piecesStale"] != true || sam.app.Store.Get().Split != nil {
+		t.Fatalf("pieces not marked stale: %v", out)
 	}
 
 	// Removing Sam takes away their login.

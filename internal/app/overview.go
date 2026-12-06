@@ -345,21 +345,26 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "Alert link: "+err.Error())
 		return
 	}
-	old := a.Store.Get().AlertURL
+	piecesStale := false
 	if err := a.Store.Update(func(st *store.State) error {
+		// Recovery pieces carry the alert link they were made with. A new
+		// link means friends' pieces would warn the old one, so ask for new pieces.
+		if st.AlertURL != in.AlertURL && st.Split != nil {
+			st.Split, piecesStale = nil, true
+		}
 		st.Name, st.TailscaleAddr, st.AlertURL = in.Name, in.TailscaleAddr, in.AlertURL
 		return nil
 	}); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if old != in.AlertURL {
-		if err := a.syncHooks(r.Context(), in.AlertURL); err != nil {
-			fail(w, http.StatusBadGateway, "Saved, but couldn't update Backrest's alerts: "+err.Error())
-			return
-		}
+	// Always rewrite Backrest's alert hooks (it's harmless to repeat), so an
+	// earlier failed update is fixed by simply saving again.
+	if err := a.syncHooks(r.Context(), in.AlertURL); err != nil {
+		fail(w, http.StatusBadGateway, "Saved, but couldn't update Backrest's alerts. Try saving again. ("+err.Error()+")")
+		return
 	}
-	reply(w, map[string]bool{"ok": true})
+	reply(w, map[string]bool{"ok": true, "piecesStale": piecesStale})
 }
 
 func (a *App) testAlert(w http.ResponseWriter, r *http.Request) {

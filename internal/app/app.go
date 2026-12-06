@@ -12,6 +12,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -33,7 +34,8 @@ type App struct {
 	Logins      *htpasswd.File // rest-server's login file
 	Incoming    string         // friends' backups, mounted read only
 	BackrestURL string
-	RestoreDir  string // where test restores land, as a path inside the Backrest container
+	RestoreDir  string   // where test restores land, as a path inside the Backrest container
+	ExtraHosts  []string // other names this panel is opened by, e.g. behind a reverse proxy
 	Now         func() time.Time
 
 	mu       sync.Mutex
@@ -98,6 +100,12 @@ func (a *App) guard(h http.HandlerFunc, needSession bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		// DNS rebinding: a website can point its own name at this NAS and then
+		// talk to it as "itself". Only answer to names a home network uses.
+		if !a.allowedHost(r.Host) {
+			fail(w, http.StatusMisdirectedRequest, "open SpareRoom by the NAS's IP address or local name")
+			return
+		}
 		// Browsers can't add a custom header to a cross-site request without
 		// our permission, so this stops other websites from posting here.
 		if r.Method != http.MethodGet && r.Header.Get(csrfHeader) != "1" {
@@ -111,6 +119,25 @@ func (a *App) guard(h http.HandlerFunc, needSession bool) http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		h(w, r)
 	})
+}
+
+// allowedHost accepts IP addresses, single-word names (truenas), home-network
+// suffixes, and any names listed in ExtraHosts.
+func (a *App) allowedHost(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
+	if net.ParseIP(host) != nil || !strings.Contains(host, ".") || slices.Contains(a.ExtraHosts, host) {
+		return true
+	}
+	for _, suffix := range []string{".local", ".lan", ".home", ".internal", ".home.arpa", ".ts.net"} {
+		if strings.HasSuffix(host, suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) validSession(r *http.Request) bool {
