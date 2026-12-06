@@ -1,263 +1,199 @@
 <script lang="ts">
-	import { pendingRequests } from '#lib/mock.ts';
+	import { goto } from '$app/navigation';
+	import { api, overview, type Overview } from '#lib/api.ts';
+	import { copy, healthWord, makePassword, size, title } from '#lib/format.ts';
 
-	let code = $state<string | null>(null);
-	let copied = $state(false);
-	let entered = $state('');
-	let requests = $state(pendingRequests.map((r) => ({ ...r, status: 'pending' as 'pending' | 'approved' | 'declined' })));
-	let planAccepted = $state(false);
+	let o = $state<Overview | null>(null);
+	overview().then((v) => (o = v));
 
-	function makeCode() {
-		const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-		const part = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-		code = `SPARE-${part()}-${part()}`;
-		copied = false;
-	}
+	type Check = { host: string; user: string; quotaBytes: number; needsPassword: boolean; rejoin: boolean };
 
-	async function copy() {
-		if (!code) return;
+	let code = $state('');
+	let check = $state<Check | null>(null);
+	let folders = $state<string[]>([]);
+	let chosen = $state<string[]>([]);
+	let password = $state('');
+	let saved = $state(false);
+	let error = $state('');
+	let busy = $state(false);
+
+	async function read(e: SubmitEvent) {
+		e.preventDefault();
+		error = '';
+		busy = true;
 		try {
-			await navigator.clipboard.writeText(code);
-		} catch {
-			// clipboard can be blocked; the code is still visible
+			check = await api<Check>('POST', '/join/check', { code });
+			folders = await api<string[]>('GET', '/folders');
+			if (check.needsPassword && !password) password = makePassword();
+		} catch (err) {
+			error = (err as Error).message;
+			check = null;
+		} finally {
+			busy = false;
 		}
-		copied = true;
 	}
+
+	async function join(e: SubmitEvent) {
+		e.preventDefault();
+		error = '';
+		busy = true;
+		try {
+			await api('POST', '/join', { code, folders: chosen, password });
+			goto('/backups');
+		} catch (err) {
+			error = (err as Error).message;
+		} finally {
+			busy = false;
+		}
+	}
+
+	const name = (p: string) => p.split('/').pop();
+	const backups = $derived(o?.backups?.filter((b) => b.managed) ?? []);
 </script>
 
-<header class="rise">
+<svelte:head><title>Friends · SpareRoom</title></svelte:head>
+
+<header class="page-head rise">
 	<p class="eyebrow">Friends</p>
-	<h1>Invites and requests</h1>
+	<h1>Back up to a friend</h1>
 	<p class="sub">
-		Nobody can store anything with you until you say yes here, and nobody stores your stuff until they
-		say yes on their own NAS.
+		When a friend gives you space, they send you an invite code. Paste it here, pick what to back up, and you're done.
 	</p>
 </header>
 
-{#each requests as r, i}
-	<section class="card request rise" class:resolved={r.status !== 'pending'} style="animation-delay: {60 + i * 60}ms">
-		<div class="envelope" aria-hidden="true">
-			<svg viewBox="0 0 48 36"><rect x="2" y="2" width="44" height="32" rx="3" fill="var(--terracotta-soft)" stroke="var(--terracotta)" stroke-width="2" /><path d="M2 5 24 21 46 5" fill="none" stroke="var(--terracotta)" stroke-width="2" /></svg>
-		</div>
-		<div class="req-body">
-			{#if r.status === 'pending'}
-				<p class="eyebrow">Request</p>
-				<h2>{r.from} is asking for more room</h2>
-				<p class="quote">“{r.message}”</p>
-				<p class="detail">They want <strong>{r.askTB} TB more</strong> (1.5 TB to 2 TB). You have 2.5 TB free in your spare room.</p>
-			{:else if r.status === 'approved'}
-				<h2>You said yes to {r.from}</h2>
-				<p class="detail">{r.from}'s room is now bigger. Their NAS picks up the change automatically.</p>
-			{:else}
-				<h2>You declined {r.from}'s request</h2>
-				<p class="detail">They'll see a polite "not right now". You can invite them later.</p>
-			{/if}
-		</div>
-		{#if r.status === 'pending'}
-			<div class="req-actions">
-				<button class="btn" onclick={() => (r.status = 'approved')}>Give {r.from} {r.askTB} TB more</button>
-				<button class="btn ghost" onclick={() => (r.status = 'declined')}>Not right now</button>
-			</div>
-		{/if}
-	</section>
-{/each}
+<div class="stack">
+	{#if backups.length}
+		<section class="card rise">
+			<h2>You back up to</h2>
+			<ul class="plain">
+				{#each backups as b (b.plan)}
+					<li>
+						<strong>{title(b.friend)}</strong>
+						<span class="pill {b.health}"><span class="dot"></span>{healthWord[b.health]}</span>
+						<span class="muted">{b.status}</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
-<div class="two-up">
-	<section class="card rise" style="animation-delay: 140ms">
-		<p class="eyebrow">Step 1 of pairing</p>
-		<h2>Invite a friend</h2>
-		<p class="help">Make a code and send it to your friend however you like. It works once and expires in 24 hours.</p>
-		{#if code}
-			<div class="code-box">
-				<span class="code mono">{code}</span>
-				<button class="btn ghost small" onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
-			</div>
-			<p class="fine">Waiting for them to enter it on their NAS…</p>
-		{:else}
-			<button class="btn" onclick={makeCode}>Make an invite code</button>
-		{/if}
-	</section>
-
-	<section class="card rise" style="animation-delay: 200ms">
-		<p class="eyebrow">Got a code?</p>
-		<h2>Join a friend</h2>
-		<p class="help">Paste the code your friend sent you. You'll see who it's from before anything happens.</p>
-		<form class="join" onsubmit={(e) => e.preventDefault()}>
-			<input
-				class="mono"
-				placeholder="SPARE-XXXX-XXXX"
-				bind:value={entered}
-				aria-label="Invite code"
-				maxlength="15"
-			/>
-			<button class="btn" disabled={entered.length < 15}>Check code</button>
+	<section class="card rise" style="animation-delay: 80ms">
+		<h2>1. Paste the invite code</h2>
+		<form class="stack" onsubmit={read}>
+			<textarea class="input mono" rows="3" bind:value={code} placeholder="SPAREROOM-INVITE-…" required></textarea>
+			<div class="row"><button class="btn" disabled={busy || !code}>Read code</button></div>
 		</form>
+		{#if error && !check}<p class="error">{error}</p>{/if}
 	</section>
+
+	{#if check}
+		<form class="card stack rise" onsubmit={join}>
+			<h2>2. {title(check.host)} is giving you {size(check.quotaBytes)}</h2>
+			{#if check.rejoin}
+				<div class="notice warn">
+					You already back up to {title(check.host)}. Using this code updates the connection (for example after they
+					made a new invite). Your backups there are kept.
+				</div>
+			{/if}
+
+			<fieldset>
+				<legend>Which folders should go to {title(check.host)}'s?</legend>
+				{#each folders as f (f)}
+					<label class="check">
+						<input type="checkbox" value={f} bind:group={chosen} />
+						<span>{name(f)}</span>
+					</label>
+				{:else}
+					<p class="muted">
+						No folders found. Your folders are added in the SpareRoom app's settings in TrueNAS (the
+						<code class="mono-chip">/userdata</code> lines).
+					</p>
+				{/each}
+			</fieldset>
+
+			{#if check.needsPassword}
+				<div class="pw">
+					<h3>3. Your backup password</h3>
+					<p>
+						This password locks your backups. <strong>Nobody can open them without it, including you.</strong>
+						We made a strong one for you. Save it in your password manager now.
+					</p>
+					<div class="row">
+						<input type="text" class="mono" bind:value={password} minlength="12" required />
+						<button class="btn ghost" type="button" onclick={() => copy(password)}>Copy</button>
+					</div>
+					<label class="check">
+						<input type="checkbox" bind:checked={saved} />
+						<span>I saved this password somewhere safe.</span>
+					</label>
+					<p class="faint">Later, on the Safety page, you can print a recovery kit and give friends recovery pieces too.</p>
+				</div>
+			{:else}
+				<p class="muted">Your backups to {title(check.host)} use the same password as your other backups.</p>
+			{/if}
+
+			{#if error}<p class="error">{error}</p>{/if}
+			<div class="row">
+				<button class="btn" disabled={busy || !chosen.length || (check.needsPassword && !saved)}>
+					{busy ? `Connecting to ${title(check.host)}…` : 'Start backing up'}
+				</button>
+			</div>
+			<p class="faint">Backups run every night at 1 AM. The first one can take days; it picks up where it left off.</p>
+		</form>
+	{/if}
 </div>
 
-<section class="card plan rise" style="animation-delay: 260ms">
-	<div class="plan-text">
-		<p class="eyebrow">Suggestion</p>
-		<h2>Jordan has been offline for 3 days</h2>
-		<p class="help">
-			If Jordan stays offline, SpareRoom suggests keeping your second copy at <strong>Alex's</strong>
-			instead. Alex has 3 TB free, and Alex would need to agree on their NAS too.
-		</p>
-	</div>
-	<div class="swap" aria-hidden="true">
-		<span class="tag from">Jordan's</span>
-		<span class="arrow">→</span>
-		<span class="tag to">Alex's</span>
-	</div>
-	<button class="btn" class:ghost={planAccepted} onclick={() => (planAccepted = !planAccepted)}>
-		{planAccepted ? 'Asked Alex ✓' : 'Ask Alex'}
-	</button>
-</section>
-
 <style>
-	header {
-		margin-bottom: 1.5rem;
+	textarea {
+		font-size: 0.82rem;
+		word-break: break-all;
 	}
-	h1 {
-		font-size: clamp(2.2rem, 4.5vw, 3.2rem);
-		margin: 0.3rem 0 0.5rem;
-	}
-	.sub {
-		color: var(--ink-soft);
-		font-size: 1.1rem;
-		max-width: 58ch;
-		margin: 0;
-	}
-	h2 {
-		font-size: 1.4rem;
-	}
-	.help {
-		color: var(--ink-soft);
-		margin: 0.4rem 0 1rem;
-	}
-
-	.request {
+	.plain {
+		list-style: none;
+		padding: 0;
+		margin: 0.75rem 0 0;
 		display: grid;
-		grid-template-columns: auto 1fr auto;
-		gap: 1.2rem;
-		align-items: center;
-		margin-bottom: 1.25rem;
-		border-left: 5px solid var(--terracotta);
+		gap: 0.6rem;
 	}
-	.request.resolved {
-		border-left-color: var(--moss);
-	}
-	.envelope svg {
-		width: 52px;
-	}
-	.quote {
-		font-family: var(--serif);
-		font-size: 1.1rem;
-		margin: 0.4rem 0;
-	}
-	.detail {
-		margin: 0;
-		color: var(--ink-soft);
-	}
-	.req-actions {
+	.plain li {
 		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-
-	.two-up {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-		gap: 1rem;
-	}
-	.code-box {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 0.8rem;
-		padding: 0.9rem 1rem;
-		border: 2px dashed var(--terracotta);
-		border-radius: 10px;
-		background: var(--terracotta-soft);
-	}
-	.code {
-		font-size: 1.3rem;
-		letter-spacing: 0.08em;
-	}
-	.fine {
-		font-size: 0.85rem;
-		color: var(--ink-faint);
-		margin: 0.6rem 0 0;
-	}
-	.small {
-		padding: 0.35rem 0.85rem;
-		font-size: 0.88rem;
-	}
-	.join {
-		display: flex;
-		gap: 0.5rem;
 		flex-wrap: wrap;
-	}
-	.join input {
-		flex: 1;
-		min-width: 0;
-		padding: 0.6rem 0.9rem;
-		border: 1.5px solid var(--line);
-		border-radius: 999px;
-		background: var(--paper);
-		font-size: 1rem;
-		text-transform: uppercase;
-	}
-	.join input:focus {
-		outline: 2px solid var(--terracotta);
-		outline-offset: 1px;
-	}
-
-	.plan {
-		margin-top: 1.5rem;
-		display: grid;
-		grid-template-columns: 1fr auto auto;
-		gap: 1.5rem;
-		align-items: center;
-	}
-	.plan .help {
-		margin-bottom: 0;
-	}
-	.swap {
-		display: flex;
-		align-items: center;
 		gap: 0.5rem;
-		font-family: var(--serif);
+		align-items: center;
 	}
-	.tag {
-		padding: 0.35rem 0.8rem;
-		border-radius: 8px;
-		border: 1.5px solid var(--ink);
+	fieldset {
+		border: 1px dashed var(--line);
+		border-radius: 10px;
+		padding: 0.75rem 1rem;
+		display: grid;
+		gap: 0.4rem;
 	}
-	.tag.from {
-		text-decoration: line-through;
-		color: var(--ink-faint);
-		border-color: var(--line);
+	legend {
+		font-weight: 700;
+		padding: 0 0.3rem;
 	}
-	.tag.to {
-		background: var(--moss-soft);
+	.check {
+		display: flex;
+		gap: 0.55rem;
+		align-items: center;
 	}
-	.arrow {
-		font-size: 1.4rem;
-		color: var(--terracotta);
+	.check input {
+		width: 1.1rem;
+		height: 1.1rem;
+		accent-color: var(--moss);
 	}
-
-	@media (max-width: 760px) {
-		.request,
-		.plan {
-			grid-template-columns: 1fr;
-		}
-		.envelope {
-			display: none;
-		}
-		.req-actions {
-			flex-direction: row;
-			flex-wrap: wrap;
-		}
+	.pw {
+		background: var(--amber-soft);
+		border-radius: 10px;
+		padding: 1rem 1.1rem;
+		display: grid;
+		gap: 0.6rem;
+	}
+	.pw p {
+		margin: 0;
+	}
+	.pw .row input {
+		flex: 1 1 16rem;
+		width: auto;
 	}
 </style>

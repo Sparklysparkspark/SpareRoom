@@ -171,3 +171,141 @@ button {
 		transition: none !important;
 	}
 }
+
+/* ---- Shared page pieces ---- */
+
+.page-head {
+	margin-bottom: 1.75rem;
+}
+.page-head h1 {
+	font-size: clamp(2.1rem, 4.5vw, 3.1rem);
+	line-height: 1.05;
+	margin: 0.3rem 0 0.6rem;
+}
+.page-head .sub {
+	font-size: 1.1rem;
+	color: var(--ink-soft);
+	max-width: 56ch;
+	margin: 0;
+}
+
+.section-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-end;
+	gap: 1rem;
+	flex-wrap: wrap;
+	margin-bottom: 0.75rem;
+}
+.section-head h2 {
+	font-size: 1.5rem;
+}
+
+.stack {
+	display: grid;
+	gap: 1rem;
+}
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.6rem;
+	align-items: center;
+}
+.muted {
+	color: var(--ink-soft);
+}
+.faint {
+	color: var(--ink-faint);
+	font-size: 0.88rem;
+}
+
+/* Notices */
+.notice {
+	border-radius: var(--radius);
+	padding: 0.9rem 1.1rem;
+	border: 1px solid var(--line);
+	background: var(--paper-2);
+}
+.notice.bad {
+	background: var(--brick-soft);
+	border-color: color-mix(in srgb, var(--brick) 25%, transparent);
+}
+.notice.warn {
+	background: var(--amber-soft);
+	border-color: color-mix(in srgb, var(--amber) 30%, transparent);
+}
+.notice.good {
+	background: var(--moss-soft);
+	border-color: color-mix(in srgb, var(--moss) 25%, transparent);
+}
+.notice p {
+	margin: 0.25rem 0 0;
+}
+.notice strong {
+	display: block;
+}
+
+/* Forms */
+.field {
+	display: grid;
+	gap: 0.3rem;
+	font-weight: 700;
+}
+.field .hint {
+	font-weight: 400;
+	font-size: 0.88rem;
+	color: var(--ink-soft);
+}
+input[type='text'],
+input[type='password'],
+input[type='number'],
+input[type='url'],
+textarea.input {
+	font: inherit;
+	font-weight: 400;
+	width: 100%;
+	padding: 0.6rem 0.8rem;
+	border: 1.5px solid var(--line);
+	border-radius: 10px;
+	background: var(--card);
+	color: var(--ink);
+}
+input:focus,
+textarea:focus,
+button:focus-visible,
+a:focus-visible {
+	outline: 2.5px solid color-mix(in srgb, var(--terracotta) 70%, transparent);
+	outline-offset: 2px;
+}
+.error {
+	color: var(--brick);
+	font-weight: 700;
+	margin: 0;
+}
+
+/* Numbered how-to steps */
+ol.steps {
+	margin: 0;
+	padding-left: 1.3rem;
+	display: grid;
+	gap: 0.5rem;
+}
+ol.steps code,
+.mono-chip {
+	font-family: var(--mono);
+	font-size: 0.85em;
+	background: var(--paper-2);
+	border-radius: 6px;
+	padding: 0.05rem 0.35rem;
+	word-break: break-all;
+}
+
+@media print {
+	aside,
+	.no-print {
+		display: none !important;
+	}
+	body {
+		background: white !important;
+	}
+}

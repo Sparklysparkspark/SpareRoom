@@ -121,11 +121,11 @@ func (a *App) buildOverview(ctx context.Context) Overview {
 			o.Backups = append(o.Backups, v)
 			if v.Health == "bad" {
 				add(Problem{Key: "backup:" + p.ID, Level: "bad", Alert: true, Link: "/backups",
-					Title: "Backup to " + v.Friend + " needs attention", Detail: v.Status})
+					Title: "Backup to " + cap(v.Friend) + " needs attention", Detail: v.Status})
 			}
 			if v.Managed && v.LastGoodMs > 0 && (st.Tests[p.ID].At.IsZero() || now.Sub(st.Tests[p.ID].At) > testOverdue) {
 				add(Problem{Key: "test:" + p.ID, Level: "warn", Link: "/backups",
-					Title:  "Test your backup to " + v.Friend,
+					Title:  "Test your backup to " + cap(v.Friend),
 					Detail: "A test restore proves the backup can actually be opened. It takes a minute."})
 			}
 		}
@@ -138,7 +138,7 @@ func (a *App) buildOverview(ctx context.Context) Overview {
 		if v.Health != "good" {
 			add(Problem{Key: "hosted:" + h.Name + ":" + v.Status, Level: v.Health,
 				Alert: v.Usage.Exists && v.Usage.OwnDataset, Link: "/spare-room",
-				Title: h.Name + "'s space in your spare room", Detail: v.Status})
+				Title: cap(h.Name) + "'s space in your spare room", Detail: v.Status})
 		}
 	}
 
@@ -385,6 +385,14 @@ func (a *App) folders(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, foldersRoot+"/"+n)
 	}
 	reply(w, paths)
+}
+
+// cap capitalizes a short name for display: "sam" -> "Sam".
+func cap(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 func orDefault(s, d string) string {

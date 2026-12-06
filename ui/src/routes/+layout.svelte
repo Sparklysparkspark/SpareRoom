@@ -7,16 +7,38 @@
 	import '#lib/global.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { api } from '#lib/api.ts';
+	import { title } from '#lib/format.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	// Ask the server who's signed in whenever the page changes.
+	let session = $state<{ signedIn: boolean; name: string } | null>(null);
+	$effect(() => {
+		const path = page.url.pathname;
+		api<{ signedIn: boolean; name: string }>('GET', '/session')
+			.then((s) => {
+				session = s;
+				if (!s.signedIn && path !== '/login') goto('/login');
+			})
+			.catch(() => (session = { signedIn: false, name: '' }));
+	});
+	const bare = $derived(page.url.pathname === '/login');
+
+	async function signOut() {
+		await api('POST', '/logout').catch(() => {});
+		goto('/login');
+	}
 
 	const nav = [
 		{ href: '/', label: 'Home', hint: 'How everyone is doing' },
 		{ href: '/backups', label: 'My backups', hint: 'Your stuff, and where it lives' },
 		{ href: '/spare-room', label: 'My spare room', hint: 'Space you give friends' },
 		{ href: '/friends', label: 'Friends', hint: 'Invites and requests' },
-		{ href: '/safety', label: 'Safety & recovery', hint: 'If you lose your password' }
+		{ href: '/safety', label: 'Safety & recovery', hint: 'If you lose your password' },
+		{ href: '/settings', label: 'Settings', hint: 'Your name, address, alerts' }
 	];
 
 	let menuOpen = $state(false);
@@ -28,7 +50,8 @@
 	<title>SpareRoom</title>
 </svelte:head>
 
-<div class="shell">
+<div class="shell" class:bare>
+	{#if !bare}
 	<aside class:open={menuOpen}>
 		<a class="brand" href="/" onclick={() => (menuOpen = false)}>
 			<svg viewBox="0 0 40 40" aria-hidden="true">
@@ -59,19 +82,24 @@
 		</nav>
 
 		<div class="footnote">
-			<div class="node">
-				<span class="dot live"></span>
-				<span class="mono">spareroom-judah</span>
-			</div>
+			{#if session?.name}
+				<div class="node">
+					<span class="dot live"></span>
+					<span>Signed in as <strong>{title(session.name)}</strong></span>
+				</div>
+			{/if}
 			<p>
 				SpareRoom is just the control panel. Your backups keep running even when it's closed.
 			</p>
-			<p class="proto">Prototype · fake data</p>
+			<button class="linkish" onclick={signOut}>Sign out</button>
 		</div>
 	</aside>
+	{/if}
 
 	<main>
-		{@render children()}
+		{#if bare || session?.signedIn}
+			{@render children()}
+		{/if}
 	</main>
 </div>
 
@@ -185,12 +213,16 @@
 			box-shadow: 0 0 0 0 rgba(47, 93, 69, 0);
 		}
 	}
-	.proto {
-		font-family: var(--mono);
-		font-size: 0.7rem;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-		color: var(--terracotta);
+	.linkish {
+		margin-top: 0.6rem;
+		background: none;
+		border: none;
+		padding: 0;
+		color: var(--ink-soft);
+		text-decoration: underline;
+	}
+	.shell.bare {
+		grid-template-columns: minmax(0, 1fr);
 	}
 
 	main {

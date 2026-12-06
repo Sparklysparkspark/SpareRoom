@@ -1,299 +1,180 @@
 <script lang="ts">
-	import { myFolders, myCopies, healthWord } from '#lib/mock.ts';
 	import { onMount } from 'svelte';
+	import { api, overview, type Overview, type Test } from '#lib/api.ts';
+	import { ago, healthWord, size, title, when } from '#lib/format.ts';
 
-	// Backrest runs on the same NAS, port 9898. Pages are pre-built, so the
-	// NAS address is only known once the page is open in the browser.
+	let o = $state<Overview | null>(null);
+	let error = $state('');
+	let notes = $state<Record<string, { kind: 'good' | 'bad'; text: string }>>({});
 	let backrestUrl = $state('');
-	onMount(() => {
-		backrestUrl = `http://${location.hostname}:9898`; // Backrest serves plain HTTP
+
+	async function load() {
+		try {
+			o = await overview();
+		} catch (e) {
+			error = (e as Error).message;
+		}
+	}
+	load();
+
+	// Backrest runs on port 9898 of the same NAS.
+	onMount(() => (backrestUrl = `http://${location.hostname}:9898`));
+
+	// While a test restore runs, check on it every few seconds.
+	$effect(() => {
+		if (!o?.backups?.some((b) => b.test.status === 'running')) return;
+		const t = setInterval(load, 4000);
+		return () => clearInterval(t);
 	});
 
-	const total = myFolders.reduce((s, f) => s + f.sizeTB, 0);
-
-	type Step = { text: string; done: boolean };
-	let testing = $state(false);
-	let steps = $state<Step[]>([]);
-	let result = $state<string | null>(null);
-
-	const script = [
-		'Picking 5 random files from your backup',
-		"Downloading them from Sam's",
-		'Unlocking them with your password',
-		'Checking they match the originals'
-	];
-
-	async function runTest() {
-		testing = true;
-		result = null;
-		steps = [];
-		for (const text of script) {
-			steps.push({ text, done: false });
-			await new Promise((r) => setTimeout(r, 900));
-			steps[steps.length - 1].done = true;
+	async function runNow(plan: string) {
+		try {
+			await api('POST', `/backups/${plan}/run`);
+			notes[plan] = { kind: 'good', text: 'Started. It runs in the background; check back in a while.' };
+		} catch (e) {
+			notes[plan] = { kind: 'bad', text: (e as Error).message };
 		}
-		result = 'All 5 files came back perfectly. Your backup at Sam\'s works.';
-		testing = false;
+	}
+
+	async function runTest(plan: string) {
+		delete notes[plan];
+		try {
+			await api<Test>('POST', `/backups/${plan}/test`);
+			await load();
+		} catch (e) {
+			notes[plan] = { kind: 'bad', text: (e as Error).message };
+		}
+	}
+
+	function file(path: string) {
+		return path.split('/').pop();
 	}
 </script>
 
-<header class="rise">
+<svelte:head><title>My backups · SpareRoom</title></svelte:head>
+
+<header class="page-head rise">
 	<p class="eyebrow">My backups</p>
-	<h1>What's protected</h1>
+	<h1>Your stuff, and where it lives</h1>
 	<p class="sub">
-		{total.toFixed(1)} TB of your stuff, locked with your password before it leaves this NAS.
-		Your friends store it but can't open it.
+		Each night your NAS encrypts your folders and sends the changes to a friend. They can't read any of it.
 	</p>
 </header>
 
-<section class="folders card rise" style="animation-delay: 60ms">
-	<h2>Folders</h2>
-	<ul>
-		{#each myFolders as f}
-			<li>
-				<span class="folder-icon" aria-hidden="true"></span>
-				<div>
-					<strong>{f.name}</strong>
-					<span class="mono path">{f.path}</span>
+{#if error}
+	<div class="notice bad">{error}</div>
+{:else if o}
+	<div class="stack">
+		{#each o.backups ?? [] as b, i (b.plan)}
+			<article class="card rise" style="animation-delay: {i * 70}ms">
+				<div class="section-head">
+					<div>
+						<p class="eyebrow">{b.managed ? 'Backup to' : 'Other Backrest plan'}</p>
+						<h2>{b.managed ? `${title(b.friend)}'s spare room` : b.plan}</h2>
+					</div>
+					<span class="pill {b.health}"><span class="dot"></span>{healthWord[b.health]}</span>
 				</div>
-				<span class="size mono">{f.sizeTB.toFixed(1)} TB</span>
-			</li>
-		{/each}
-	</ul>
-	<button class="btn ghost small">+ Add a folder</button>
-</section>
 
-<h2 class="section-title rise" style="animation-delay: 120ms">Where your copies live</h2>
-<section class="copies">
-	{#each myCopies as c, i}
-		<article class="card copy {c.health} rise" style="animation-delay: {160 + i * 70}ms">
-			<div class="copy-top">
-				<h3>At {c.name}'s</h3>
-				<span class="pill {c.health}"><span class="dot"></span>{healthWord[c.health]}</span>
+				<p class="status">{b.status}</p>
+
+				<dl class="facts">
+					<div><dt>Folders</dt><dd>{b.paths.map((p) => p.replace(/^\/userdata\//, '')).join(', ')}</dd></div>
+					<div><dt>Last good backup</dt><dd>{b.lastGoodMs ? ago(b.lastGoodMs) : 'not yet'}</dd></div>
+					<div><dt>Next backup</dt><dd>{b.nextMs ? when(b.nextMs) : '—'}</dd></div>
+					<div><dt>Size</dt><dd>{b.protectedBytes ? size(b.protectedBytes) : '—'}</dd></div>
+					<div><dt>Last 30 days</dt><dd>{b.success30d} ok · {b.failed30d} failed</dd></div>
+				</dl>
+
+				{#if b.managed}
+					<div class="test">
+						<div>
+							<strong>Test restore</strong>
+							{#if b.test.status === 'running'}
+								<p class="muted">Restoring <code class="mono-chip">{file(b.test.path)}</code> from your latest backup…</p>
+							{:else if b.test.status === 'ok'}
+								<p class="ok">
+									Passed {ago(b.test.at)}. <code class="mono-chip">{file(b.test.path)}</code> came back intact.
+								</p>
+							{:else if b.test.status === 'failed'}
+								<p class="error">Failed {ago(b.test.at)}: {b.test.message}</p>
+							{:else}
+								<p class="muted">
+									Never tested. A test pulls one real file back from {title(b.friend)}'s and checks it.
+								</p>
+							{/if}
+						</div>
+						<button class="btn ghost" onclick={() => runTest(b.plan)} disabled={b.test.status === 'running' || !b.lastGoodMs}>
+							Run a test
+						</button>
+					</div>
+				{/if}
+
+				{#if notes[b.plan]}
+					<div class="notice {notes[b.plan].kind}">{notes[b.plan].text}</div>
+				{/if}
+
+				<div class="row actions">
+					<button class="btn" onclick={() => runNow(b.plan)}>Back up now</button>
+					<a class="btn ghost" href={backrestUrl || undefined} target="_blank" rel="noreferrer">
+						Restore files in Backrest
+					</a>
+				</div>
+			</article>
+		{:else}
+			<div class="card">
+				<h2>No backups yet</h2>
+				<p class="muted">Get an invite code from a friend, then paste it on the <a href="/friends">Friends</a> page.</p>
 			</div>
-			<dl>
-				<div><dt>Last backup</dt><dd>{c.lastBackup}</dd></div>
-				<div><dt>Versions kept</dt><dd>{c.versions}</dd></div>
-				<div><dt>Space used</dt><dd>{c.usedTB} TB</dd></div>
-			</dl>
-			{#if c.health === 'bad'}
-				<p class="warn-text">Jordan's NAS is offline, so this copy is 3 days old.</p>
-			{/if}
-		</article>
-	{/each}
-</section>
+		{/each}
 
-<section class="card test rise" style="animation-delay: 300ms">
-	<div class="test-intro">
-		<div>
-			<p class="eyebrow">Peace of mind</p>
-			<h2>Test my backup</h2>
-			<p>
-				A backup you've never restored is just a hope. This pulls a few real files back from a
-				friend and checks them. Nothing on your NAS changes.
-			</p>
-		</div>
-		<button class="btn" onclick={runTest} disabled={testing}>
-			{testing ? 'Testing…' : result ? 'Test again' : 'Run a test'}
-		</button>
+		<p class="faint">
+			Test restores are saved in the <code class="mono-chip">spareroom/backrest/restore-tests</code> folder on this
+			NAS. They're small and safe to delete.
+		</p>
 	</div>
-
-	{#if steps.length}
-		<ol class="steps">
-			{#each steps as s}
-				<li class:done={s.done}>
-					<span class="tick" aria-hidden="true">{s.done ? '✓' : ''}</span>
-					{s.text}
-				</li>
-			{/each}
-		</ol>
-	{/if}
-	{#if result}
-		<p class="result">{result}</p>
-	{/if}
-</section>
-
-<p class="advanced rise" style="animation-delay: 360ms">
-	Need to restore something or change the schedule? That happens in
-	<a href={backrestUrl || undefined} target="_blank" rel="noreferrer">Backrest</a>, the tool that runs
-	your backups. It works even if SpareRoom is off.
-</p>
+{/if}
 
 <style>
-	header {
-		margin-bottom: 1.5rem;
+	.status {
+		font-size: 1.05rem;
+		margin: 0 0 1rem;
 	}
-	h1 {
-		font-size: clamp(2.2rem, 4.5vw, 3.2rem);
-		margin: 0.3rem 0 0.5rem;
-	}
-	.sub {
-		color: var(--ink-soft);
-		font-size: 1.1rem;
-		max-width: 52ch;
-		margin: 0;
-	}
-	h2 {
-		font-size: 1.5rem;
-	}
-	.folders ul {
-		list-style: none;
-		padding: 0;
-		margin: 1rem 0;
-	}
-	.folders li {
+	.facts {
 		display: grid;
-		grid-template-columns: auto 1fr auto;
-		gap: 0.9rem;
-		align-items: center;
-		padding: 0.7rem 0;
-		border-bottom: 1px dashed var(--line);
+		grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+		gap: 0.75rem 1.25rem;
+		margin: 0 0 1rem;
 	}
-	.folders li div {
-		display: flex;
-		flex-direction: column;
-	}
-	.path {
+	.facts dt {
+		font-size: 0.8rem;
 		color: var(--ink-faint);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		font-family: var(--mono);
 	}
-	.size {
-		font-size: 1rem;
-	}
-	.folder-icon {
-		width: 28px;
-		height: 22px;
-		border: 2px solid var(--ink);
-		border-radius: 3px 5px 5px 5px;
-		position: relative;
-		background: var(--amber-soft);
-	}
-	.folder-icon::before {
-		content: '';
-		position: absolute;
-		top: -6px;
-		left: -2px;
-		width: 12px;
-		height: 6px;
-		border: 2px solid var(--ink);
-		border-bottom: none;
-		border-radius: 3px 3px 0 0;
-		background: var(--amber-soft);
-	}
-	.small {
-		padding: 0.4rem 0.9rem;
-		font-size: 0.9rem;
-	}
-
-	.section-title {
-		margin: 2rem 0 0.9rem;
-	}
-	.copies {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
-		gap: 1rem;
-	}
-	.copy {
-		border-top: 4px solid var(--moss);
-	}
-	.copy.bad {
-		border-top-color: var(--brick);
-	}
-	.copy-top {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-	}
-	h3 {
-		font-size: 1.35rem;
-	}
-	dl {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 0.5rem;
-		margin: 1rem 0 0;
-	}
-	dt {
-		font-size: 0.78rem;
-		color: var(--ink-faint);
-	}
-	dd {
-		margin: 0;
+	.facts dd {
+		margin: 0.15rem 0 0;
 		font-weight: 700;
+		overflow-wrap: anywhere;
 	}
-	.warn-text {
-		color: var(--brick);
-		margin: 0.8rem 0 0;
-		font-size: 0.92rem;
-	}
-
 	.test {
-		margin-top: 2rem;
-		background:
-			repeating-linear-gradient(135deg, transparent 0 14px, rgba(47, 93, 69, 0.04) 14px 15px),
-			var(--card);
-	}
-	.test-intro {
 		display: flex;
 		justify-content: space-between;
-		gap: 1.5rem;
+		gap: 1rem;
 		align-items: center;
 		flex-wrap: wrap;
+		border-top: 1px dashed var(--line);
+		border-bottom: 1px dashed var(--line);
+		padding: 0.8rem 0;
+		margin-bottom: 1rem;
 	}
-	.test-intro p:not(.eyebrow) {
-		color: var(--ink-soft);
-		max-width: 56ch;
-		margin: 0.4rem 0 0;
+	.test p {
+		margin: 0.2rem 0 0;
 	}
-	.steps {
-		list-style: none;
-		padding: 0;
-		margin: 1.25rem 0 0;
-	}
-	.steps li {
-		display: flex;
-		align-items: center;
-		gap: 0.7rem;
-		padding: 0.35rem 0;
-		color: var(--ink-soft);
-		animation: rise 0.35s ease both;
-	}
-	.steps li.done {
-		color: var(--ink);
-	}
-	.tick {
-		width: 1.4rem;
-		height: 1.4rem;
-		border-radius: 50%;
-		border: 2px solid var(--line);
-		display: grid;
-		place-items: center;
-		font-size: 0.8rem;
-		color: var(--paper);
-	}
-	.steps li:not(.done) .tick {
-		border-top-color: var(--moss);
-		animation: spin 0.8s linear infinite;
-	}
-	.done .tick {
-		background: var(--moss);
-		border-color: var(--moss);
-	}
-	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-	.result {
-		margin: 1rem 0 0;
-		padding: 0.8rem 1rem;
-		border-radius: 10px;
-		background: var(--moss-soft);
+	.ok {
 		color: var(--moss);
-		font-weight: 700;
 	}
-	.advanced {
-		margin-top: 1.5rem;
-		color: var(--ink-soft);
-		font-size: 0.92rem;
+	.actions {
+		margin-top: 0.75rem;
 	}
 </style>

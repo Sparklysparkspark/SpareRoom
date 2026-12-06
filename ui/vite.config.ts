@@ -14,5 +14,9 @@ export default defineConfig({
 			// Static files, embedded into the Go server binary at build time.
 			adapter: adapter()
 		})
-	]
+	],
+	server: {
+		// For `npm run dev`: send API calls to a locally running Go server.
+		proxy: { '/api': process.env.SPAREROOM_API ?? 'http://127.0.0.1:8080' }
+	}
 });

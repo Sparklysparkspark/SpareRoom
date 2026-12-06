@@ -1,166 +1,182 @@
 <script lang="ts">
-	import { spareRoom } from '#lib/mock.ts';
-	import { fly } from 'svelte/transition';
+	import CodeBox from '#lib/components/CodeBox.svelte';
+	import { api, overview, type Hosted, type Overview } from '#lib/api.ts';
+	import { healthWord, size, title } from '#lib/format.ts';
 
-	const poolFreeTB = 9.5;
+	let o = $state<Overview | null>(null);
+	let error = $state('');
+	const load = () =>
+		overview()
+			.then((v) => (o = v))
+			.catch((e) => (error = e.message));
+	load();
 
-	let total = $state(spareRoom.totalTB);
-	let guests = $state(spareRoom.guests.map((g) => ({ ...g })));
-	let saved = $state(true);
+	const hosted = $derived(o?.hosted ?? []);
 
-	const assigned = $derived(guests.reduce((s, g) => s + g.quotaTB, 0));
-	const empty = $derived(Math.max(0, +(total - assigned).toFixed(1)));
-	const used = $derived(guests.reduce((s, g) => s + g.usedTB, 0));
+	// Size each room by the limit TrueNAS reports, or the promised size until the dataset exists.
+	const limit = (h: Hosted) => h.usage.limitBytes || h.quotaBytes;
+	const pct = (h: Hosted) => Math.min(100, Math.round((h.usage.usedBytes / Math.max(1, limit(h))) * 100));
 
-	function pct(g: { usedTB: number; quotaTB: number }) {
-		return Math.min(100, Math.round((g.usedTB / g.quotaTB) * 100));
+	// Adding a friend
+	let name = $state('');
+	let gb = $state(500);
+	let busy = $state(false);
+	let formError = $state('');
+	let invite = $state<{ who: string; code: string; dataset: string; gb: number; fresh: boolean } | null>(null);
+
+	async function add(e: SubmitEvent) {
+		e.preventDefault();
+		busy = true;
+		formError = '';
+		try {
+			const r = await api<{ invite: string; dataset: string }>('POST', '/hosted', { name, quotaGB: gb });
+			invite = { who: name.trim().toLowerCase(), code: r.invite, dataset: r.dataset, gb, fresh: true };
+			name = '';
+			await load();
+		} catch (err) {
+			formError = (err as Error).message;
+		} finally {
+			busy = false;
+		}
 	}
-	function level(p: number) {
-		return p >= 90 ? 'warn' : 'good';
+
+	async function reset(h: Hosted) {
+		if (!confirm(`Make a new invite for ${title(h.name)}? Their old invite stops working, and they'll need to paste the new one.`)) return;
+		try {
+			const r = await api<{ invite: string; dataset: string }>('POST', `/hosted/${h.name}/reset`);
+			invite = { who: h.name, code: r.invite, dataset: r.dataset, gb: Math.round(h.quotaBytes / 1e9), fresh: false };
+		} catch (err) {
+			error = (err as Error).message;
+		}
 	}
-	function maxFor(g: { id: string; quotaTB: number }) {
-		return +(g.quotaTB + empty).toFixed(1);
-	}
-	function onChange() {
-		saved = false;
+
+	async function remove(h: Hosted) {
+		if (!confirm(`Stop storing ${title(h.name)}'s backups? Their backups to you stop right away. Their stored data stays until you delete the ${h.name} dataset in TrueNAS.`)) return;
+		try {
+			await api('POST', `/hosted/${h.name}/remove`);
+			if (invite?.who === h.name) invite = null;
+			await load();
+		} catch (err) {
+			error = (err as Error).message;
+		}
 	}
 </script>
 
-<header class="rise">
+<svelte:head><title>My spare room · SpareRoom</title></svelte:head>
+
+<header class="page-head rise">
 	<p class="eyebrow">My spare room</p>
 	<h1>Space you give your friends</h1>
 	<p class="sub">
-		You've set aside <strong>{total} TB</strong> on this NAS. Each friend gets their own room with a
-		hard size limit. Everything inside is locked with their password, so you can't see their files.
+		Each friend gets their own room with a hard size limit. Everything inside is locked with their password,
+		so you can't see their files, and nightly snapshots protect it even if their NAS gets hacked.
 	</p>
 </header>
 
-<section class="card plan-card rise" style="animation-delay: 80ms">
-	<div class="plan-head">
-		<p class="eyebrow">Floor plan · {total} TB</p>
-		<p class="mono summary">{used.toFixed(1)} TB used · {assigned.toFixed(1)} TB promised · {empty} TB free</p>
-	</div>
+{#if error}<div class="notice bad">{error}</div>{/if}
 
-	<div class="floorplan" role="img" aria-label="Floor plan of your spare room">
-		{#each guests as g, i}
-			{@const p = pct(g)}
-			<div class="room {level(p)}" style="flex-grow: {g.quotaTB}; animation-delay: {150 + i * 100}ms">
-				<div class="fill" style="height: {p}%"></div>
-				<svg class="door" viewBox="0 0 40 40" aria-hidden="true">
-					<path d="M2 38 L2 4" stroke="var(--ink)" stroke-width="2.5" />
-					<path d="M2 4 A34 34 0 0 1 36 38" fill="none" stroke="var(--ink-faint)" stroke-width="1" stroke-dasharray="3 3" />
-				</svg>
-				<div class="room-label">
-					<span class="room-name">{g.name}'s room</span>
-					<span class="mono">{g.usedTB} / {g.quotaTB} TB</span>
-					<span class="pct">{p}% full</span>
-				</div>
-			</div>
-		{/each}
-		{#if empty > 0}
-			<div class="room empty" style="flex-grow: {empty}">
-				<div class="room-label">
-					<span class="room-name">Empty</span>
-					<span class="mono">{empty} TB</span>
-					<span class="pct">ready for a friend</span>
-				</div>
-			</div>
-		{/if}
-	</div>
-</section>
-
-<section class="controls">
-	<div class="card rise" style="animation-delay: 200ms">
-		<h2>Total space to share</h2>
-		<p class="help">Your pool has {poolFreeTB} TB free. You can't go below what you've already promised.</p>
-		<label class="slider">
-			<input
-				type="range"
-				min={Math.ceil(assigned)}
-				max={poolFreeTB}
-				step="0.5"
-				bind:value={total}
-				oninput={onChange}
-			/>
-			<output class="mono">{total} TB</output>
-		</label>
-	</div>
-
-	{#each guests as g, i}
-		{@const p = pct(g)}
-		<div class="card rise" style="animation-delay: {260 + i * 60}ms">
-			<div class="guest-top">
-				<h2>{g.name}</h2>
-				{#if p >= 90}
-					<span class="pill warn"><span class="dot"></span>Almost full</span>
-				{:else}
-					<span class="pill good"><span class="dot"></span>Plenty of room</span>
-				{/if}
-			</div>
-			<p class="help">
-				{#if p >= 90}
-					{g.name} is using {p}% of their room. Give them more space, or they'll need to keep fewer old versions.
-				{:else}
-					{g.name} is using {g.usedTB} TB of their {g.quotaTB} TB.
-				{/if}
+{#if o && hosted.length}
+	<section class="card rise" style="animation-delay: 80ms">
+		<div class="plan-head">
+			<p class="eyebrow">Floor plan</p>
+			<p class="mono summary">
+				{size(hosted.reduce((s, h) => s + h.usage.usedBytes, 0))} used ·
+				{size(hosted.reduce((s, h) => s + limit(h), 0))} promised
 			</p>
-			<label class="slider">
-				<input
-					type="range"
-					min={Math.ceil(g.usedTB * 2) / 2}
-					max={maxFor(g)}
-					step="0.1"
-					bind:value={g.quotaTB}
-					oninput={onChange}
-				/>
-				<output class="mono">{g.quotaTB.toFixed(1)} TB</output>
-			</label>
 		</div>
-	{/each}
-</section>
+		<div class="floorplan" role="img" aria-label="Floor plan of your spare room">
+			{#each hosted as h, i (h.name)}
+				{@const p = pct(h)}
+				<div class="room {p >= 90 ? 'warn' : 'good'}" style="flex-grow: {limit(h)}; animation-delay: {150 + i * 100}ms">
+					<div class="fill" style="height: {p}%"></div>
+					<svg class="door" viewBox="0 0 40 40" aria-hidden="true">
+						<path d="M2 38 L2 4" stroke="var(--ink)" stroke-width="2.5" />
+						<path d="M2 4 A34 34 0 0 1 36 38" fill="none" stroke="var(--ink-faint)" stroke-width="1" stroke-dasharray="3 3" />
+					</svg>
+					<div class="room-label">
+						<span class="room-name">{title(h.name)}'s room</span>
+						<span class="mono">{size(h.usage.usedBytes)} / {size(limit(h))}</span>
+						<span class="pct">{p}% full</span>
+					</div>
+				</div>
+			{/each}
+		</div>
+	</section>
 
-{#if !saved}
-	<div class="savebar" transition:fly={{ y: 16, duration: 220 }}>
-		<span>You have unsaved changes. Your friends will be told about their new limits.</span>
-		<button class="btn" onclick={() => (saved = true)}>Save changes</button>
-	</div>
+	<section class="guests">
+		{#each hosted as h, i (h.name)}
+			<article class="card rise" style="animation-delay: {200 + i * 60}ms">
+				<div class="section-head">
+					<h2>{title(h.name)}</h2>
+					<span class="pill {h.health}"><span class="dot"></span>{healthWord[h.health]}</span>
+				</div>
+				<p>{h.status}</p>
+				{#if !h.usage.exists || !h.usage.ownDataset}
+					<p class="faint">
+						In TrueNAS, add a dataset named <code class="mono-chip">{h.name}</code> inside
+						<code class="mono-chip">spareroom/incoming</code>, with "Quota for this dataset" set to
+						{size(h.quotaBytes)}.
+					</p>
+				{/if}
+				<p class="faint">
+					To change their limit, edit the <code class="mono-chip">{h.name}</code> dataset's quota in TrueNAS.
+				</p>
+				<div class="row">
+					<button class="btn ghost" onclick={() => reset(h)}>New invite</button>
+					<button class="btn ghost danger" onclick={() => remove(h)}>Remove</button>
+				</div>
+			</article>
+		{/each}
+	</section>
 {/if}
 
-<section class="card safety rise" style="animation-delay: 420ms">
-	<div class="shield" aria-hidden="true">
-		<svg viewBox="0 0 40 40"><path d="M20 4 34 9v10c0 9-6 15-14 18C12 34 6 28 6 19V9z" fill="var(--moss-soft)" stroke="var(--moss)" stroke-width="2" /><path d="m14 20 4 4 8-9" fill="none" stroke="var(--moss)" stroke-width="2.4" stroke-linecap="round" /></svg>
-	</div>
-	<div>
-		<h2>Safety net is on</h2>
-		<p>
-			Every night your NAS takes a snapshot of each friend's room and keeps it for 30 days. If a
-			friend's NAS ever gets hacked and their backups here get wiped, you can roll their room back.
-			Their NAS can't touch these snapshots.
-		</p>
-	</div>
+{#if invite}
+	<section class="card invite rise">
+		<p class="eyebrow">{invite.fresh ? 'New friend' : 'New invite'}</p>
+		<h2>Three steps to finish with {title(invite.who)}</h2>
+		<ol class="steps">
+			{#if invite.fresh}
+				<li>
+					<strong>Make their room in TrueNAS.</strong> Go to <em>Datasets</em>, select
+					<code>{invite.dataset.replace(/\/[^/]+$/, '')}</code>, click <em>Add Dataset</em>, and name it
+					<code>{invite.who}</code>. Under <em>Advanced Options</em> → <em>Quotas</em>, set
+					<em>Quota for this dataset</em> to <code>{invite.gb} GB</code>. Save.
+				</li>
+				<li>
+					<strong>Share your SpareRoom machine with them in Tailscale</strong> (skip if you're in the same tailnet).
+					In the Tailscale admin console, open <em>Machines</em>, find your <code>spareroom-…</code> machine, click
+					<em>⋯</em> → <em>Share…</em>, and invite their email.
+				</li>
+			{/if}
+			<li>
+				<strong>Send them this invite code privately</strong> (a text or Signal message, not a public chat). It
+				contains their password for your NAS. They paste it on their SpareRoom's <em>Friends</em> page.
+				<CodeBox code={invite.code} label="Copy invite" />
+			</li>
+		</ol>
+		<p class="faint">The code isn't saved here. If it's lost, make a new invite; the old one stops working.</p>
+	</section>
+{/if}
+
+<section class="card rise" style="animation-delay: 300ms">
+	<h2>Give a friend space</h2>
+	<p class="muted">Pick how much of your NAS they can use. You can change it later in TrueNAS.</p>
+	<form class="addform" onsubmit={add}>
+		<label class="field">
+			Their name
+			<input type="text" bind:value={name} placeholder="sam" required />
+		</label>
+		<label class="field">
+			Space (GB)
+			<input type="number" min="1" bind:value={gb} required />
+		</label>
+		<button class="btn" disabled={busy}>{busy ? 'Making invite…' : 'Make invite'}</button>
+	</form>
+	<p class="faint">{size(gb * 1e9)}. Leave room for their data to grow by about 30%.</p>
+	{#if formError}<p class="error">{formError}</p>{/if}
 </section>
 
 <style>
-	header {
-		margin-bottom: 1.5rem;
-	}
-	h1 {
-		font-size: clamp(2.2rem, 4.5vw, 3.2rem);
-		margin: 0.3rem 0 0.5rem;
-	}
-	.sub {
-		color: var(--ink-soft);
-		font-size: 1.1rem;
-		max-width: 58ch;
-		margin: 0;
-	}
-	.sub strong {
-		color: var(--ink);
-	}
-	h2 {
-		font-size: 1.35rem;
-	}
-
 	.plan-head {
 		display: flex;
 		justify-content: space-between;
@@ -247,96 +263,44 @@
 		color: #8a5d0c;
 	}
 
-	.controls {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
-		gap: 1rem;
-		margin-top: 1.5rem;
-	}
-	.guest-top {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-	}
-	.help {
-		color: var(--ink-soft);
-		font-size: 0.92rem;
-		margin: 0.4rem 0 1rem;
-		min-height: 2.8em;
-	}
-	.slider {
-		display: flex;
-		align-items: center;
-		gap: 0.8rem;
-	}
-	.slider input {
-		flex: 1;
-		accent-color: var(--terracotta);
-	}
-	.slider output {
-		min-width: 4.5rem;
-		text-align: right;
-		font-size: 1rem;
-	}
 
-	.savebar {
-		position: sticky;
-		bottom: 1rem;
-		margin-top: 1rem;
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
+	.guests {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
 		gap: 1rem;
-		flex-wrap: wrap;
-		padding: 0.8rem 1rem 0.8rem 1.25rem;
-		border-radius: 999px;
-		background: var(--ink);
-		color: var(--paper);
-		box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.4);
-		z-index: 5;
+		margin: 1rem 0;
 	}
-	.savebar .btn {
-		background: var(--terracotta);
+	.guests p {
+		margin: 0 0 0.6rem;
+	}
+	.invite {
+		margin: 1rem 0;
 		border-color: var(--terracotta);
+		border-width: 2px;
 	}
-
-	.safety {
-		margin-top: 1.5rem;
+	.invite h2 {
+		margin: 0.2rem 0 1rem;
+	}
+	.invite :global(.codebox) {
+		margin-top: 0.6rem;
+	}
+	.addform {
 		display: grid;
-		grid-template-columns: auto 1fr;
+		grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
 		gap: 1rem;
-		align-items: start;
+		align-items: end;
+		margin: 1rem 0 0.5rem;
 	}
-	.shield svg {
-		width: 44px;
-		height: 44px;
+	.addform .btn {
+		justify-content: center;
+		min-height: 2.9rem;
 	}
-	.safety p {
-		color: var(--ink-soft);
-		margin: 0.4rem 0 0;
-		max-width: 70ch;
+	.danger:hover {
+		background: var(--brick-soft);
+		border-color: var(--brick);
+		color: var(--brick);
 	}
-
-	@media (max-width: 640px) {
-		.floorplan {
-			height: 200px;
-		}
-		.room {
-			min-width: 0;
-		}
-		.room-label {
-			margin: 0.3rem;
-			padding: 0.3rem 0.4rem;
-			font-size: 0.8rem;
-		}
-		.room-name {
-			font-size: 0.95rem;
-		}
-		.door {
-			display: none;
-		}
-		.savebar {
-			border-radius: var(--radius);
-		}
+	section + section {
+		margin-top: 1rem;
 	}
 </style>

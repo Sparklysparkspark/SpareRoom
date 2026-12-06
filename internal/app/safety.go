@@ -200,13 +200,13 @@ func (a *App) release(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	me := orDefault(a.Store.Get().Name, "A friend")
+	me := orDefault(cap(a.Store.Get().Name), "A friend")
 	msg := fmt.Sprintf("%s was asked to release their piece of your SpareRoom backup password. "+
 		"It unlocks on %s. If you didn't ask for this, contact %s now so they can cancel it.",
 		me, from.Format("Mon Jan 2 at 3:04 PM"), me)
 	warning := ""
 	if err := alerts.Send(r.Context(), p.AlertURL, "Password recovery started", msg); err != nil {
-		warning = "Couldn't send the alert to " + p.Owner + " (" + err.Error() + "). Tell them yourself, another way."
+		warning = "Couldn't send the alert to " + cap(p.Owner) + " (" + err.Error() + "). Tell them yourself, another way."
 	}
 	reply(w, map[string]any{"releaseFrom": from, "warning": warning})
 }
