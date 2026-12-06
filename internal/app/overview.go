@@ -179,7 +179,10 @@ func backupView(p backrest.Plan, s backrest.Summary, test store.Test, now time.T
 		v.Friend = strings.TrimPrefix(p.Repo, backrest.Prefix)
 	}
 
+	// Backrest lists recent backups newest first, but go by timestamp rather
+	// than rely on the order.
 	chart := s.RecentBackups
+	var latestMs int64 = -1
 	for i := range chart.TimestampMs {
 		ts := int64(chart.TimestampMs[i])
 		status := ""
@@ -189,9 +192,9 @@ func backupView(p backrest.Plan, s backrest.Summary, test store.Test, now time.T
 		if status == "STATUS_SUCCESS" || status == "STATUS_WARNING" {
 			v.LastGoodMs = max(v.LastGoodMs, ts)
 		}
-	}
-	if n := len(chart.Status); n > 0 {
-		v.LastStatus = chart.Status[n-1]
+		if ts > latestMs {
+			latestMs, v.LastStatus = ts, status
+		}
 	}
 
 	lastGood := time.UnixMilli(v.LastGoodMs)

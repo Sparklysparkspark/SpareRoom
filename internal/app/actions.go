@@ -347,7 +347,7 @@ func (a *App) join(w http.ResponseWriter, r *http.Request) {
 		Hooks:       hooksFor(alertURL, "CONDITION_CHECK_ERROR", "CONDITION_PRUNE_ERROR"),
 	}
 	if err := c.AddRepo(r.Context(), repo); err != nil {
-		fail(w, http.StatusBadGateway, "Couldn't connect to "+inv.Host+"'s spare room. Check that they shared their SpareRoom machine with you in Tailscale. ("+err.Error()+")")
+		fail(w, http.StatusBadGateway, "Couldn't connect to "+inv.Host+"'s spare room. Check that they shared their SpareRoom machine with you in Tailscale. If they made the invite in the last minute, wait a minute and try again. ("+err.Error()+")")
 		return
 	}
 
