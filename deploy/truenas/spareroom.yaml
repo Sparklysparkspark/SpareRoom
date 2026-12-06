@@ -1,13 +1,13 @@
 # SpareRoom for TrueNAS SCALE 24.10+ (Apps > Discover Apps > ⋮ > Install via YAML)
 #
-# Before installing, replace:
+# Before installing, create the datasets in docs/setup.md (Step 1), then replace:
 #   POOL                  your pool name
 #   judah                 your name, lowercase, no spaces (appears twice)
 #   tskey-auth-REPLACE_ME a Tailscale auth key: not reusable, not ephemeral, NO tags
-#   America/Denver        your timezone
+#   America/Denver        your timezone (appears twice)
 #   /mnt/POOL/photos      the datasets you want to back up (one line each, keep :ro)
 #
-# Full walkthrough: docs/phase0.md
+# Full walkthrough: docs/setup.md
 
 services:
   # Puts this app on your tailnet as its own machine. Only this container
@@ -31,15 +31,18 @@ services:
       - "9898:9898" # Backrest UI on your LAN
     restart: unless-stopped
 
-  # Stores friends' encrypted backups: one folder (ZFS child dataset) and
-  # one login per friend. Reachable only through Tailscale.
+  # Stores friends' encrypted backups: one folder (ZFS dataset) and one login
+  # per friend. Reachable only through Tailscale. Re-reads the logins file
+  # within 30 seconds when SpareRoom changes it.
   rest-server:
     image: restic/rest-server:0.14.0
     network_mode: service:tailscale
     environment:
       OPTIONS: "--private-repos"
+      PASSWORD_FILE: /logins/.htpasswd
     volumes:
       - /mnt/POOL/spareroom/incoming:/data
+      - /mnt/POOL/spareroom/logins:/logins
     depends_on: [tailscale]
     restart: unless-stopped
 
@@ -59,17 +62,30 @@ services:
     depends_on: [tailscale]
     restart: unless-stopped
 
-  # The SpareRoom control panel. Currently a preview with sample data; it
-  # touches nothing. Locked down: read-only, no permissions, and on its own
-  # network, so it can't reach the other containers directly (only their
-  # published LAN ports, like any device on your network).
+  # The SpareRoom control panel. It changes Backrest only through Backrest's
+  # own API (signed in with your Backrest login) and writes only the friends'
+  # logins file. Locked down: read-only filesystem, every Linux capability
+  # dropped, and its own network, so it can't reach the other containers
+  # except Backrest's published port. It runs as root without capabilities so
+  # it can write the logins file and read friends' folder sizes; it can't
+  # bypass file permissions or change system settings.
   spareroom:
     image: ghcr.io/sparklysparkspark/spareroom:edge
     network_mode: bridge
+    user: "0:0"
     read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    environment:
+      BACKREST_URL: http://host.docker.internal:9898
+      TZ: America/Denver
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    volumes:
+      - /mnt/POOL/spareroom/app:/data
+      - /mnt/POOL/spareroom/logins:/logins
+      - /mnt/POOL/spareroom/incoming:/incoming:ro
     ports:
       - "30880:8080"
     restart: unless-stopped
