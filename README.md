@@ -76,7 +76,7 @@ deploy/truenas/     TrueNAS install file
 docs/               plan and setup guides
 ```
 
-Pushing to `main` builds `ghcr.io/sparklysparkspark/spareroom:edge` via GitHub Actions. Tags like `v0.1.0` publish matching version tags.
+Pushing to `main` builds `ghcr.io/sparklysparkspark/spareroom:edge` via GitHub Actions (for testing). Tags like `v0.1.0` publish `:0.1.0`; the install file pins a version so every NAS runs the same one. To release: tag `vX.Y.Z`, then update the version in `deploy/truenas/spareroom.yaml`.
 
 ## Credits
 
