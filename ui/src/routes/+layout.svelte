@@ -224,6 +224,9 @@
 	.shell.bare {
 		grid-template-columns: minmax(0, 1fr);
 	}
+	.shell.bare main {
+		max-width: none;
+	}
 
 	main {
 		padding: 2.5rem clamp(1rem, 4vw, 3.5rem) 4rem;

@@ -75,7 +75,7 @@ services:
   # it can write the logins file and read friends' folder sizes; it can't
   # bypass file permissions or change system settings.
   spareroom:
-    image: ghcr.io/sparklysparkspark/spareroom:0.1.0
+    image: ghcr.io/sparklysparkspark/spareroom:0.1.1
     network_mode: bridge
     user: "0:0"
     read_only: true
