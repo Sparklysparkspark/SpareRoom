@@ -1,4 +1,4 @@
-# SpareRoom for TrueNAS SCALE 24.10+ (Apps > Discover Apps > ⋮ > Install via YAML)
+# SpareRoom for TrueNAS 25.10 Goldeye (also 24.10) (Apps > Discover Apps > ⋮ > Install via YAML)
 #
 # Before installing, create the datasets in docs/setup.md (Step 1), then replace:
 #   POOL                  your pool name

@@ -1,6 +1,6 @@
 # Setting up SpareRoom
 
-For TrueNAS SCALE 24.10 (Electric Eel) or newer. Plan about 30 minutes per NAS. Everyone in the group does Steps 1 to 5 once on their own NAS; after that, everything happens in SpareRoom.
+For TrueNAS 25.10 (Goldeye). 24.10 (Electric Eel) works the same way; the menus below are the same on both. Plan about 30 minutes per NAS. Everyone in the group does Steps 1 to 5 once on their own NAS; after that, everything happens in SpareRoom.
 
 Words used below: the **host** stores a friend's backups; the **sender** backs up to a friend. Most people are both.
 

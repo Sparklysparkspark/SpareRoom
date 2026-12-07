@@ -78,7 +78,7 @@ Things we deliberately do differently:
 
 ## Open decisions
 1. Each person's data size, space offered, and upload speed.
-2. Everyone is on TrueNAS 24.10 (Electric Eel) at the start; check app compatibility before anyone upgrades.
+2. Target is TrueNAS 25.10 (Goldeye; Docker Engine 28.3). Its release notes list no changes affecting custom YAML apps, host-gateway, or bind mounts, but it is not yet run on a real NAS. Anyone still on 24.10 should upgrade through 25.04 first (TrueNAS requires each major step).
 3. Name: "SpareRoom" is also a large UK flatshare site. Fine for a friends' tool; revisit before promoting it.
 4. License: none chosen yet.
 

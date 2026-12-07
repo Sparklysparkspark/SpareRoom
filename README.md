@@ -19,7 +19,7 @@ SpareRoom is a control panel, not a backup engine. The backups run on standard, 
 
 More detail: [docs/PLAN.md](docs/PLAN.md).
 
-## Install on TrueNAS (24.10 Electric Eel or newer)
+## Install on TrueNAS (25.10 Goldeye; 24.10 Electric Eel also works)
 
 Follow [docs/setup.md](docs/setup.md). In short:
 
