@@ -188,6 +188,11 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	case !cfg.AuthEnabled():
 		// With no Backrest login, anyone on the network could use Backrest, and
 		// anything typed here would "work". Refuse until a login exists.
+		if cfg.HasUsers() {
+			// Backrest's first-run page can leave this ticked.
+			fail(w, http.StatusConflict, "Backrest's login is switched off, so anyone on your network can open it. In Backrest, go to Settings > Authentication, untick \"Disable authentication\", then sign in here.")
+			return
+		}
 		fail(w, http.StatusConflict, "Backrest doesn't have a login yet. Open Backrest, create one, then sign in here with it.")
 		return
 	}

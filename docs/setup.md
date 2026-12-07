@@ -54,6 +54,9 @@ Copy the key (`tskey-auth-...`). It's only used on the first start.
 **Apps > Discover Apps > ⋮ > Install via YAML**, name it `spareroom`, and paste [`deploy/truenas/spareroom.yaml`](../deploy/truenas/spareroom.yaml). Replace the placeholders listed at its top: pool name, your name, the auth key, timezone, and the folders to back up (one `/userdata/...` line each).
 
 **Right after it starts, before anything else:** open Backrest at `http://<nas-ip>:9898` and create its login. Until you do, whoever opens that page first sets it. SpareRoom uses this same login.
+- Pick the **instance name** carefully (like `judah-nas`); it can't be changed later.
+- Then in Backrest's **Settings > Authentication**, make sure **"Disable authentication" is unticked**. The first-run page can leave it ticked, which keeps Backrest open to anyone on your network. Changes save automatically ("All changes saved"), so the greyed-out save button is normal.
+- Check: reload Backrest in a private window. It should ask for your password.
 
 ## Step 4: Tailscale settings
 

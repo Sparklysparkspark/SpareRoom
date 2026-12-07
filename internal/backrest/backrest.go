@@ -94,6 +94,12 @@ func (c Config) AuthEnabled() bool {
 	if a == nil || a["disabled"] == true {
 		return false
 	}
+	return c.HasUsers()
+}
+
+// HasUsers reports whether any Backrest login exists, even if switched off.
+func (c Config) HasUsers() bool {
+	a, _ := c["auth"].(map[string]any)
 	users, _ := a["users"].([]any)
 	return len(users) > 0
 }
